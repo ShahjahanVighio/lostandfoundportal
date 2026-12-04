@@ -1,10 +1,9 @@
-import { Controller, Post, Body, Get, UseGuards, Req, UseInterceptors, UploadedFile, Param, Patch } from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, Req, UseInterceptors, UploadedFile, Param, Patch, Delete, Query, ParseIntPipe } from '@nestjs/common';
 import { LostService } from './lost.service';
 import { CreateLostDto } from './dto/create-lost.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import { extname } from 'path';
+import { imageUploadOptions } from '../common/utils/upload.config';
 
 @Controller('lost')
 export class LostController {
@@ -13,18 +12,7 @@ export class LostController {
   // 1. Create Lost Item with Image Upload
   @UseGuards(JwtAuthGuard)
   @Post()
-  @UseInterceptors(
-    FileInterceptor('image', {
-      storage: diskStorage({
-        destination: './uploads',
-        filename: (req, file, callback) => {
-          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-          const ext = extname(file.originalname);
-          callback(null, `${uniqueSuffix}${ext}`);
-        },
-      }),
-    }),
-  )
+  @UseInterceptors(FileInterceptor('image', imageUploadOptions))
   create(
     @Body() dto: CreateLostDto,
     @UploadedFile() file: Express.Multer.File,
@@ -35,25 +23,68 @@ export class LostController {
 
   // 2. Get All Items (Home Page)
   @Get()
-  findAll() {
-    return this.lostService.findAll();
+  findAll(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('keyword') keyword?: string,
+    @Query('location') location?: string,
+    @Query('category') category?: string,
+    @Query('status') status?: string,
+    @Query('sort') sort?: 'newest' | 'oldest',
+  ) {
+    return this.lostService.findAll({
+      page: page ? Number(page) : 1,
+      limit: limit ? Number(limit) : 10,
+      keyword,
+      location,
+      category,
+      status,
+      sort,
+    });
   }
 
   // 3. Get User Specific Items (Profile Page ke liye zaroori)
   @Get('user/:userId')
-  async findByUser(@Param('userId') userId: string) {
-    return this.lostService.findByUserId(+userId);
+  async findByUser(@Param('userId', ParseIntPipe) userId: number) {
+    return this.lostService.findByUserId(userId);
   }
 
-  // 4. Get Single Item Details
+  // 4. Get Matching Found Items
+  @Get(':id/matches')
+  findMatches(@Param('id', ParseIntPipe) id: number) {
+    return this.lostService.findMatches(id);
+  }
+
+  // 5. Get Single Item Details
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.lostService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.lostService.findOne(id);
   }
 
-  // 5. Update Status (Recovered/Resolved)
+  // 6. Edit Lost Item (Owner or Admin)
+  @UseGuards(JwtAuthGuard)
+  @Patch(':id')
+  @UseInterceptors(FileInterceptor('image', imageUploadOptions))
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: Partial<CreateLostDto>,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req,
+  ) {
+    return this.lostService.update(id, dto, req.user, file);
+  }
+
+  // 7. Update Status (Recovered/Resolved)
+  @UseGuards(JwtAuthGuard)
   @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body('status') status: string) {
-    return this.lostService.updateStatus(+id, status);
+  updateStatus(@Param('id', ParseIntPipe) id: number, @Body('status') status: string) {
+    return this.lostService.updateStatus(id, status);
+  }
+
+  // 8. Delete Lost Item (Owner or Admin)
+  @UseGuards(JwtAuthGuard)
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req) {
+    return this.lostService.remove(id, req.user);
   }
 }

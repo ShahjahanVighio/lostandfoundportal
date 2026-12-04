@@ -1,9 +1,11 @@
 import {
+  Body,
   Controller,
   Get,
   Patch,
   Delete,
   Param,
+  Req,
   UseGuards,
   ParseIntPipe,
 } from '@nestjs/common';
@@ -12,6 +14,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { Role } from '../users/role.enum';
+import { UserRole } from '../users/user.entity';
 
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 @Roles(Role.ADMIN)
@@ -19,9 +22,23 @@ import { Role } from '../users/role.enum';
 export class AdminController {
   constructor(private adminService: AdminService) {}
 
+  @Get('analytics')
+  getAnalytics() {
+    return this.adminService.getAnalytics();
+  }
+
   @Get('users')
   getAllUsers() {
     return this.adminService.getAllUsers();
+  }
+
+  @Patch('users/:id/role')
+  updateUserRole(
+    @Param('id', ParseIntPipe) id: number,
+    @Body('role') role: UserRole,
+    @Req() req,
+  ) {
+    return this.adminService.updateUserRole(id, role, req.user.id);
   }
 
   @Get('claims')

@@ -1,25 +1,46 @@
 import React, { useState } from 'react';
 import API from '../api/axios';
 import { useNavigate, Link } from 'react-router-dom';
+import { useToast } from '../context/ToastContext';
 
 const Signup = () => {
+  const { showToast } = useToast();
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
-    role: 'user'
   });
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+
+    const normalizedEmail = formData.email.trim().toLowerCase();
+    if (!/^[a-zA-Z0-9._%+-]+@shu\.edu\.pk$/i.test(normalizedEmail)) {
+      const msg = 'Only @shu.edu.pk email addresses are allowed';
+      setError(msg);
+      showToast(msg, 'danger');
+      return;
+    }
+
     try {
-      await API.post('/auth/signup', formData);
-      alert('Signup successful! Now please login.');
+      await API.post('/auth/signup', {
+        ...formData,
+        email: normalizedEmail,
+      });
+      showToast('Signup successful! Please login.', 'success');
       navigate('/login');
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Signup failed. Please try again.');
+      const serverMsg = err.response?.data?.message;
+      const finalMsg = Array.isArray(serverMsg)
+        ? serverMsg[0]
+        : typeof serverMsg === 'string'
+        ? serverMsg
+        : 'Signup failed. Please try again.';
+      setError(finalMsg);
+      showToast(finalMsg, 'danger');
     }
   };
 
@@ -56,20 +77,23 @@ const Signup = () => {
                 <label htmlFor="floatName" className="text-muted">Full Name</label>
               </div>
 
-              <div className="form-floating mb-3">
+              <div className="form-floating mb-1">
                 <input
                   type="email"
                   className="form-control border-0 bg-light"
                   id="floatEmail"
-                  placeholder="name@example.com"
+                  placeholder="student@shu.edu.pk"
                   style={{ borderRadius: '12px' }}
                   onChange={(e) => setFormData({...formData, email: e.target.value})}
                   required
                 />
-                <label htmlFor="floatEmail" className="text-muted">Email address</label>
+                <label htmlFor="floatEmail" className="text-muted">University Email (xyz@shu.edu.pk)</label>
+              </div>
+              <div className="small text-muted mb-3 ms-2">
+                Only <strong>@shu.edu.pk</strong> email addresses are allowed.
               </div>
 
-              <div className="form-floating mb-3">
+              <div className="form-floating mb-4">
                 <input
                   type="password"
                   className="form-control border-0 bg-light"
@@ -80,19 +104,6 @@ const Signup = () => {
                   required
                 />
                 <label htmlFor="floatPass" className="text-muted">Password</label>
-              </div>
-
-              <div className="mb-4">
-                <label className="form-label small fw-bold text-muted ms-2">I am a:</label>
-                <select 
-                  className="form-select border-0 bg-light p-3"
-                  style={{ borderRadius: '12px', fontSize: '0.9rem' }}
-                  value={formData.role}
-                  onChange={(e) => setFormData({...formData, role: e.target.value})}
-                >
-                  <option value="user">Normal User (Helper/Finder)</option>
-                  <option value="admin">Admin (System Manager)</option>
-                </select>
               </div>
 
               <button type="submit" 

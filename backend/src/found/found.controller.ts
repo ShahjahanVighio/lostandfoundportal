@@ -1,10 +1,9 @@
-import { Controller, Post, Body, Get, UseGuards, Req, UseInterceptors, UploadedFile, Param, Patch } from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, Req, UseInterceptors, UploadedFile, Param, Patch, Delete, Query, ParseIntPipe } from '@nestjs/common';
 import { FoundService } from './found.service';
 import { CreateFoundDto } from './dto/create-found.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
-import { extname } from 'path';
+import { imageUploadOptions } from '../common/utils/upload.config';
 
 @Controller('found')
 export class FoundController {
@@ -12,18 +11,7 @@ export class FoundController {
 
   @UseGuards(JwtAuthGuard)
   @Post()
-  @UseInterceptors(
-    FileInterceptor('image', {
-      storage: diskStorage({
-        destination: './uploads',
-        filename: (req, file, callback) => {
-          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-          const ext = extname(file.originalname);
-          callback(null, `${uniqueSuffix}${ext}`);
-        },
-      }),
-    }),
-  )
+  @UseInterceptors(FileInterceptor('image', imageUploadOptions))
   create(
     @Body() dto: CreateFoundDto,
     @UploadedFile() file: Express.Multer.File,
@@ -33,23 +21,63 @@ export class FoundController {
   }
 
   @Get()
-  findAll() {
-    return this.foundService.findAll();
+  findAll(
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('keyword') keyword?: string,
+    @Query('location') location?: string,
+    @Query('category') category?: string,
+    @Query('status') status?: string,
+    @Query('sort') sort?: 'newest' | 'oldest',
+  ) {
+    return this.foundService.findAll({
+      page: page ? Number(page) : 1,
+      limit: limit ? Number(limit) : 10,
+      keyword,
+      location,
+      category,
+      status,
+      sort,
+    });
   }
 
   // ✅ YE ROUTE ADD KIYA HAI: Profile page ke liye
   @Get('user/:userId')
-  async findByUser(@Param('userId') userId: string) {
-    return this.foundService.findByUserId(+userId);
+  async findByUser(@Param('userId', ParseIntPipe) userId: number) {
+    return this.foundService.findByUserId(userId);
+  }
+
+  @Get(':id/matches')
+  findMatches(@Param('id', ParseIntPipe) id: number) {
+    return this.foundService.findMatches(id);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.foundService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.foundService.findOne(id);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Patch(':id')
+  @UseInterceptors(FileInterceptor('image', imageUploadOptions))
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: Partial<CreateFoundDto>,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req,
+  ) {
+    return this.foundService.update(id, dto, req.user, file);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Patch(':id/status')
-  updateStatus(@Param('id') id: string, @Body('status') status: string) {
-    return this.foundService.updateStatus(+id, status);
+  updateStatus(@Param('id', ParseIntPipe) id: number, @Body('status') status: string) {
+    return this.foundService.updateStatus(id, status);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req) {
+    return this.foundService.remove(id, req.user);
   }
 }

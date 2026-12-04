@@ -1,31 +1,45 @@
-import { Controller, Post, Get, Body, Param, UseGuards, Req } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Comment } from './comment.entity';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CommentsService } from './comments.service';
 
 @Controller('comments')
 export class CommentsController {
-  constructor(
-    @InjectRepository(Comment)
-    private readonly commentRepo: Repository<Comment>,
-  ) {}
-  
+  constructor(private readonly commentsService: CommentsService) {}
+
   @UseGuards(JwtAuthGuard)
   @Post()
-  async create(@Body() body: { text: string; itemId: number; itemType: 'lost' | 'found' }, @Req() req) {
-    const comment = this.commentRepo.create({
-      ...body,
-      user: req.user,
-    });
-    return this.commentRepo.save(comment);
+  async create(
+    @Body() body: { text: string; itemId: number; itemType: 'lost' | 'found'; parentId?: number },
+    @Req() req,
+  ) {
+    if (!body.text?.trim()) {
+      throw new BadRequestException('Comment text is required');
+    }
+    if (!['lost', 'found'].includes(body.itemType)) {
+      throw new BadRequestException('Invalid itemType');
+    }
+    return this.commentsService.create(
+      {
+        text: body.text.trim(),
+        itemId: Number(body.itemId),
+        itemType: body.itemType,
+        parentId: body.parentId !== undefined ? Number(body.parentId) : undefined,
+      },
+      req.user,
+    );
   }
 
   @Get(':type/:id')
-  async findAll(@Param('type') type: 'lost' | 'found', @Param('id') id: number) {
-    return this.commentRepo.find({
-      where: { itemType: type, itemId: id },
-      order: { createdAt: 'DESC' },
-    });
+  async findAll(
+    @Param('type') type: 'lost' | 'found',
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.commentsService.findByItem(type, id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req) {
+    return this.commentsService.remove(id, req.user);
   }
 }

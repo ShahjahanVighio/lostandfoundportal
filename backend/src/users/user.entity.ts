@@ -24,7 +24,7 @@ export class User {
   @Column({ unique: true })
   email: string;
 
-  @Column()
+  @Column({ select: false })
   password: string;
 
   @Column({
@@ -33,6 +33,15 @@ export class User {
     default: UserRole.USER,
   })
   role: UserRole;
+
+  @Column({ nullable: true })
+  avatarUrl: string;
+
+  @Column({ nullable: true })
+  bio: string;
+
+  @Column({ nullable: true })
+  phone: string;
 
   // ✅ Ek user ke bohat se Lost Items ho sakte hain
   @OneToMany(() => LostItem, (lostItem) => lostItem.createdBy)

@@ -17,12 +17,21 @@ export class LostItem {
   @Column()
   location: string;
 
+  @Column({ default: 'Other' })
+  category: string;
+
   @Column({ nullable: true })
   imageUrl: string;
 
   // YE LINE ADD KAREIN
   @Column({ default: 'lost' }) 
   status: string; // 'lost' or 'resolved'
+
+  @Column({ default: false })
+  isUrgent: boolean;
+
+  @Column({ nullable: true })
+  eventDate: string;
 
   @CreateDateColumn()
   createdAt: Date;

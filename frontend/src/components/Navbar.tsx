@@ -1,8 +1,47 @@
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import API from '../api/axios';
+import UserAvatar from './UserAvatar';
 
 const Navbar = () => {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [showNotifs, setShowNotifs] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const fetchNotifications = async () => {
+    if (!user) return;
+    try {
+      const res = await API.get('/notifications');
+      setNotifications(res.data?.items || []);
+      setUnreadCount(res.data?.unreadCount || 0);
+    } catch {
+      // Ignore transient errors
+    }
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+  }, [user, location.pathname]);
+
+  const handleNotificationClick = async (n: any) => {
+    if (!n.isRead) {
+      await API.patch(`/notifications/${n.id}/read`).catch(() => {});
+    }
+    setShowNotifs(false);
+    fetchNotifications();
+    navigate(`/${n.itemType}/${n.itemId}`);
+  };
+
+  const handleMarkAllRead = async () => {
+    await API.patch('/notifications/read-all').catch(() => {});
+    fetchNotifications();
+  };
 
   return (
     <nav className="navbar navbar-expand-lg sticky-top" 
@@ -50,6 +89,15 @@ const Navbar = () => {
           </ul>
 
           <div className="navbar-nav ms-auto align-items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn btn-sm btn-outline-light rounded-circle me-1"
+              style={{ width: '36px', height: '36px', padding: 0 }}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {theme === 'dark' ? '☀️' : '🌙'}
+            </button>
             {user ? (
               <>
                 {/* ✅ STRICT ADMIN CHECK: Sirf admin ko nazar aayega */}
@@ -71,9 +119,71 @@ const Navbar = () => {
                   My Profile
                 </Link>
 
-                <div className="d-flex align-items-center bg-dark-subtle px-3 py-1 rounded-pill me-2 border border-secondary-subtle">
-                  <div className="bg-info rounded-circle me-2" style={{ width: '8px', height: '8px' }}></div>
-                  <span className="text-light small fw-medium">Hi, {user.name}</span>
+                {/* Notifications Bell */}
+                <div className="position-relative me-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-light position-relative rounded-circle"
+                    style={{ width: '36px', height: '36px', padding: 0 }}
+                    onClick={() => setShowNotifs((prev) => !prev)}
+                    title="Notifications"
+                  >
+                    🔔
+                    {unreadCount > 0 && (
+                      <span
+                        className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                        style={{ fontSize: '0.65rem' }}
+                      >
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {showNotifs && (
+                    <div
+                      className="card shadow-lg border-0 position-absolute end-0 mt-2 p-2"
+                      style={{ width: '310px', maxHeight: '360px', overflowY: 'auto', zIndex: 1050, borderRadius: '14px' }}
+                    >
+                      <div className="d-flex justify-content-between align-items-center px-2 py-1 border-bottom mb-2">
+                        <span className="fw-bold small">Notifications</span>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-link btn-sm p-0 text-decoration-none"
+                            onClick={handleMarkAllRead}
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+                      {notifications.length > 0 ? (
+                        notifications.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => handleNotificationClick(n)}
+                            className={`btn btn-sm text-start w-100 mb-1 rounded-3 ${
+                              n.isRead ? 'btn-light text-muted' : 'bg-primary-subtle text-dark fw-medium'
+                            }`}
+                          >
+                            <div className="small">{n.message}</div>
+                            <div className="text-muted" style={{ fontSize: '0.7rem' }}>
+                              {new Date(n.createdAt).toLocaleString()}
+                            </div>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="text-center text-muted small py-3">
+                          No notifications yet
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="d-flex align-items-center bg-dark-subtle px-2 py-1 rounded-pill me-2 border border-secondary-subtle gap-2">
+                  <UserAvatar user={user} size={24} fontSize="0.7rem" />
+                  <span className="text-light small fw-medium pe-1">Hi, {user.name}</span>
                 </div>
                 
                 <button 

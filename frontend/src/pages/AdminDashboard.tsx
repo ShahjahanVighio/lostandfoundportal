@@ -1,23 +1,36 @@
 import { useEffect, useState } from 'react';
 import API from '../api/axios';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import UserAvatar from '../components/UserAvatar';
 
 const AdminDashboard = () => {
+  const { user: currentUser } = useAuth();
+  const { showToast } = useToast();
   const [lostItems, setLostItems] = useState<any[]>([]);
   const [foundItems, setFoundItems] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
-  const [tab, setTab] = useState<'items' | 'users'>('items');
+  const [claims, setClaims] = useState<any[]>([]);
+  const [analytics, setAnalytics] = useState<any>(null);
+  const [tab, setTab] = useState<'items' | 'claims' | 'users' | 'analytics'>('items');
   const [loading, setLoading] = useState(true);
 
   const fetchAdminData = async () => {
     setLoading(true);
     try {
-      const lostRes = await API.get('/lost');
-      const foundRes = await API.get('/found');
-      const usersRes = await API.get('/admin/users');
+      const [lostRes, foundRes, usersRes, claimsRes, analyticsRes] = await Promise.all([
+        API.get('/lost?limit=100'),
+        API.get('/found?limit=100'),
+        API.get('/admin/users'),
+        API.get('/admin/claims'),
+        API.get('/admin/analytics'),
+      ]);
 
       setLostItems(lostRes.data.data || lostRes.data);
       setFoundItems(foundRes.data.data || foundRes.data);
       setUsers(usersRes.data);
+      setClaims(claimsRes.data);
+      setAnalytics(analyticsRes.data);
     } catch (err) {
       console.error("Admin data fetch error", err);
     } finally {
@@ -33,12 +46,42 @@ const AdminDashboard = () => {
     if (window.confirm("🚨 Are you sure? This action cannot be undone.")) {
       try {
         await API.delete(`/admin/${type}/${id}`);
+        showToast('Item deleted', 'info');
         fetchAdminData();
       } catch (err) {
-        alert("Error deleting item");
+        showToast('Error deleting item', 'danger');
       }
     }
   };
+
+  const handleClaimAction = async (id: number, action: 'approve' | 'reject') => {
+    try {
+      await API.patch(`/admin/claims/${id}/${action}`);
+      showToast(`Claim ${action}d`, 'success');
+      fetchAdminData();
+    } catch (err) {
+      showToast(`Error trying to ${action} claim`, 'danger');
+    }
+  };
+
+  const handleToggleRole = async (targetUser: any) => {
+    const nextRole = targetUser.role === 'admin' ? 'user' : 'admin';
+    if (!window.confirm(`Change ${targetUser.name}'s role to ${nextRole.toUpperCase()}?`)) return;
+    try {
+      await API.patch(`/admin/users/${targetUser.id}/role`, { role: nextRole });
+      showToast(`Updated ${targetUser.name} to ${nextRole}`, 'success');
+      fetchAdminData();
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Failed to update user role', 'danger');
+    }
+  };
+
+  const getItemTitle = (itemType: string, itemId: number) => {
+    const list = itemType === 'lost' ? lostItems : foundItems;
+    return list.find((i) => i.id === itemId)?.title || `#${itemId}`;
+  };
+
+  const pendingClaimsCount = claims.filter((c) => c.status === 'pending').length;
 
   if (loading) return <div className="text-center mt-5 p-5"><div className="spinner-border text-dark"></div></div>;
 
@@ -77,6 +120,12 @@ const AdminDashboard = () => {
                 <h3 className="fw-bold m-0">{foundItems.length}</h3>
               </div>
             </div>
+            <div className="col-md-3">
+              <div className="card bg-warning text-dark border-0 shadow-sm p-3 rounded-4">
+                <small className="opacity-75">Pending Claims</small>
+                <h3 className="fw-bold m-0">{pendingClaimsCount}</h3>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -91,10 +140,22 @@ const AdminDashboard = () => {
             All Items
           </button>
           <button 
+            className={`btn rounded-pill px-4 fw-bold ${tab === 'claims' ? 'btn-dark' : 'btn-light'}`}
+            onClick={() => setTab('claims')}
+          >
+            Claims ({claims.length})
+          </button>
+          <button 
             className={`btn rounded-pill px-4 fw-bold ${tab === 'users' ? 'btn-dark' : 'btn-light'}`}
             onClick={() => setTab('users')}
           >
             User Database
+          </button>
+          <button 
+            className={`btn rounded-pill px-4 fw-bold ${tab === 'analytics' ? 'btn-dark' : 'btn-light'}`}
+            onClick={() => setTab('analytics')}
+          >
+            Analytics
           </button>
         </div>
 
@@ -141,6 +202,106 @@ const AdminDashboard = () => {
               </table>
             </div>
           </div>
+        ) : tab === 'claims' ? (
+          <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="bg-light">
+                  <tr className="text-muted small text-uppercase">
+                    <th className="ps-4">Item</th>
+                    <th>Type</th>
+                    <th>Claimant</th>
+                    <th>OTP</th>
+                    <th>Status</th>
+                    <th className="text-end pe-4">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {claims.length > 0 ? claims.map((c) => (
+                    <tr key={c.id}>
+                      <td className="ps-4 py-3">
+                        <div className="fw-bold text-dark text-capitalize">{getItemTitle(c.itemType, c.itemId)}</div>
+                        <small className="text-muted">Claim #{c.id}</small>
+                      </td>
+                      <td>
+                        <span className={`badge rounded-pill px-3 py-2 ${c.itemType === 'lost' ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'}`}>
+                          {c.itemType?.toUpperCase()}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="fw-medium small text-dark">{c.user?.name || 'Unknown'}</div>
+                        <div className="text-muted" style={{ fontSize: '0.7rem' }}>{c.user?.email}</div>
+                      </td>
+                      <td className="fw-bold">{c.otp}</td>
+                      <td>
+                        <span className={`badge rounded-pill px-3 py-2 text-uppercase ${
+                          c.status === 'approved' ? 'bg-success' : c.status === 'rejected' ? 'bg-danger' : 'bg-warning text-dark'
+                        }`}>
+                          {c.status}
+                        </span>
+                      </td>
+                      <td className="text-end pe-4">
+                        {c.status === 'pending' && (
+                          <div className="d-inline-flex gap-2">
+                            <button
+                              className="btn btn-sm btn-success rounded-pill px-3"
+                              onClick={() => handleClaimAction(c.id, 'approve')}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              className="btn btn-sm btn-outline-danger rounded-pill px-3"
+                              onClick={() => handleClaimAction(c.id, 'reject')}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td colSpan={6} className="text-center text-muted py-4">No claims submitted yet.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : tab === 'analytics' ? (
+          <div className="row g-4">
+            <div className="col-md-4">
+              <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+                <h6 className="text-muted text-uppercase small fw-bold">Recovery Rate</h6>
+                <h2 className="display-5 fw-bold text-success mb-1">{analytics?.recoveryRate ?? 0}%</h2>
+                <p className="text-muted small mb-0">
+                  {analytics?.totalResolved ?? 0} resolved out of {(analytics?.totalLost ?? 0) + (analytics?.totalFound ?? 0)} total reports
+                </p>
+              </div>
+            </div>
+            <div className="col-md-4">
+              <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+                <h6 className="text-muted text-uppercase small fw-bold mb-3">Top Campus Hotspots</h6>
+                {analytics?.topLocations?.length ? analytics.topLocations.map((loc: any) => (
+                  <div key={loc.location} className="d-flex justify-content-between py-1 border-bottom small">
+                    <span className="fw-medium">{loc.location}</span>
+                    <span className="badge bg-dark rounded-pill">{loc.count}</span>
+                  </div>
+                )) : <p className="text-muted small mb-0">No location data yet.</p>}
+              </div>
+            </div>
+            <div className="col-md-4">
+              <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+                <h6 className="text-muted text-uppercase small fw-bold mb-3">Category Breakdown</h6>
+                {analytics?.categoryBreakdown?.length ? analytics.categoryBreakdown.map((cat: any) => (
+                  <div key={cat.category} className="d-flex justify-content-between py-1 border-bottom small">
+                    <span className="fw-medium">{cat.category}</span>
+                    <span className="badge bg-primary-subtle text-primary rounded-pill">{cat.count}</span>
+                  </div>
+                )) : <p className="text-muted small mb-0">No category data yet.</p>}
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
             <div className="table-responsive">
@@ -151,17 +312,15 @@ const AdminDashboard = () => {
                     <th>Email</th>
                     <th>Status</th>
                     <th>Joined Date</th>
+                    <th className="text-end pe-4">Role Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {users.map((user) => (
                     <tr key={user.id}>
                       <td className="ps-4 py-3">
-                        <div className="d-flex align-items-center">
-                          <div className="bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3" 
-                               style={{ width: '35px', height: '35px', fontWeight: 'bold' }}>
-                            {user.name.charAt(0)}
-                          </div>
+                        <div className="d-flex align-items-center gap-3">
+                          <UserAvatar user={user} size={35} fontSize="0.85rem" />
                           <div className="fw-bold">{user.name}</div>
                         </div>
                       </td>
@@ -172,6 +331,22 @@ const AdminDashboard = () => {
                         </span>
                       </td>
                       <td className="text-muted small">{new Date(user.createdAt).toLocaleDateString()}</td>
+                      <td className="text-end pe-4">
+                        <button
+                          type="button"
+                          disabled={user.id === currentUser?.id}
+                          onClick={() => handleToggleRole(user)}
+                          className={`btn btn-sm rounded-pill px-3 ${
+                            user.role === 'admin' ? 'btn-outline-secondary' : 'btn-outline-dark'
+                          }`}
+                        >
+                          {user.id === currentUser?.id
+                            ? 'Current Admin'
+                            : user.role === 'admin'
+                            ? 'Demote to User'
+                            : 'Make Admin'}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

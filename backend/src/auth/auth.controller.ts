@@ -1,4 +1,4 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Body, Patch, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
@@ -7,6 +7,8 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { LostService } from '../lost/lost.service';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { imageUploadOptions } from '../common/utils/upload.config';
 
 @Controller('auth')
 export class AuthController {
@@ -29,10 +31,21 @@ async getMyItems(@Req() req) {
     return this.authService.login(dto);
   }
   @UseGuards(JwtAuthGuard)
-@Get('me')
-me(@Req() req) {
-  return req.user;
-}
+  @Get('me')
+  me(@Req() req) {
+    return this.authService.getProfile(req.user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  @UseInterceptors(FileInterceptor('avatar', imageUploadOptions))
+  updateMe(
+    @Req() req,
+    @Body() body: { name?: string; bio?: string; phone?: string },
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.authService.updateProfile(req.user.id, body, file);
+  }
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin')
 @Get('admin-only')

@@ -14,6 +14,18 @@ export class UsersService {
     return this.usersRepo.findOne({ where: { email } });
   }
 
+  findById(id: number) {
+    return this.usersRepo.findOne({ where: { id } });
+  }
+
+  findByEmailWithPassword(email: string) {
+    return this.usersRepo
+      .createQueryBuilder('user')
+      .addSelect('user.password')
+      .where('user.email = :email', { email })
+      .getOne();
+  }
+
   create(user: Partial<User>) {
     return this.usersRepo.save(user);
   }

@@ -7,6 +7,7 @@ import {
   Get,
   Patch,
   Param,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { ClaimsService } from './claims.service';
 import { CreateClaimDto } from './dto/create-claim.dto';
@@ -25,6 +26,22 @@ export class ClaimsController {
     return this.claimsService.create(dto, req.user);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Get('my')
+  findMyClaims(@Req() req) {
+    return this.claimsService.findByUser(req.user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('my/:type/:id')
+  findMyClaimForItem(
+    @Param('type') type: 'lost' | 'found',
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req,
+  ) {
+    return this.claimsService.findByUserAndItem(req.user.id, type, id);
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   @Get()
@@ -36,7 +53,7 @@ export class ClaimsController {
   @Roles('admin')
   @Patch(':id/:status')
   updateStatus(
-    @Param('id') id: number,
+    @Param('id', ParseIntPipe) id: number,
     @Param('status') status: ClaimStatus,
   ) {
     return this.claimsService.updateStatus(id, status);

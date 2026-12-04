@@ -1,4 +1,4 @@
-import { IsNotEmpty } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreateFoundDto {
   @IsNotEmpty()
@@ -9,4 +9,15 @@ export class CreateFoundDto {
 
   @IsNotEmpty()
   location: string;
+
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @IsOptional()
+  isUrgent?: boolean | string;
+
+  @IsOptional()
+  @IsString()
+  eventDate?: string;
 }

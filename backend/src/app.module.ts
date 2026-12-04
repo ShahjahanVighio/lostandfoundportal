@@ -10,6 +10,8 @@ import { ClaimsModule } from './claims/claims.module';
 import { AdminModule } from './admin/admin.module';
 import { loggerMiddleware } from './common/middleware/logger.middleware';
 import { CommentsModule } from './comments/comments.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { BookmarksModule } from './bookmarks/bookmarks.module';
 @Module({
   imports: [
     // Config module globally
@@ -38,6 +40,8 @@ import { CommentsModule } from './comments/comments.module';
     ClaimsModule,
     AdminModule,
     CommentsModule,
+    NotificationsModule,
+    BookmarksModule,
   ],
 })
 export class AppModule implements NestModule {

@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import API from '../api/axios';
 import { useNavigate, Link } from 'react-router-dom';
+import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
+import { useToast } from '../context/ToastContext';
 
 const PostFound = () => {
+  const { showToast } = useToast();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
+  const [category, setCategory] = useState<string>(ITEM_CATEGORIES[0]);
+  const [eventDate, setEventDate] = useState('');
+  const [isUrgent, setIsUrgent] = useState(false);
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -27,15 +33,19 @@ const PostFound = () => {
     formData.append('title', title);
     formData.append('description', description);
     formData.append('location', location);
+    formData.append('category', category);
+    if (eventDate) formData.append('eventDate', eventDate);
+    formData.append('isUrgent', String(isUrgent));
     if (image) formData.append('image', image);
 
     try {
       await API.post('/found', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
+      showToast('Found report published!', 'success');
       navigate('/');
-    } catch (err) {
-      alert('Error uploading. Please try again.');
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Error uploading. Please try again.', 'danger');
     } finally {
       setLoading(false);
     }
@@ -103,16 +113,37 @@ const PostFound = () => {
                 </div>
 
                 <div className="form-floating mb-3">
+                  <select
+                    className="form-select border-0 bg-light shadow-none"
+                    id="foundCategory"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    style={{ borderRadius: '12px' }}
+                  >
+                    {ITEM_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
+                  </select>
+                  <label htmlFor="foundCategory" className="text-muted">Category</label>
+                </div>
+
+                <div className="form-floating mb-3">
                   <input 
                     type="text" 
                     className="form-control border-0 bg-light shadow-none" 
                     id="foundLoc" 
+                    list="found-campus-locations"
                     placeholder="Location" 
                     style={{ borderRadius: '12px' }}
                     onChange={(e) => setLocation(e.target.value)} 
                     required 
                   />
                   <label htmlFor="foundLoc" className="text-muted">Where did you find it?</label>
+                  <datalist id="found-campus-locations">
+                    {CAMPUS_LOCATIONS.map((loc) => (
+                      <option key={loc} value={loc} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div className="form-floating mb-4">
@@ -125,6 +156,34 @@ const PostFound = () => {
                     required
                   ></textarea>
                   <label htmlFor="foundDesc" className="text-muted">Provide a short description...</label>
+                </div>
+
+                <div className="row g-3 mb-4 align-items-center">
+                  <div className="col-sm-7">
+                    <label htmlFor="foundEventDate" className="form-label small text-muted mb-1">Date Found (optional)</label>
+                    <input
+                      type="date"
+                      id="foundEventDate"
+                      className="form-control border-0 bg-light shadow-none"
+                      style={{ borderRadius: '12px' }}
+                      value={eventDate}
+                      onChange={(e) => setEventDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="col-sm-5 pt-sm-3">
+                    <div className="form-check">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        id="foundUrgent"
+                        checked={isUrgent}
+                        onChange={(e) => setIsUrgent(e.target.checked)}
+                      />
+                      <label className="form-check-label small fw-bold text-success" htmlFor="foundUrgent">
+                        ⚡ High Priority / Urgent
+                      </label>
+                    </div>
+                  </div>
                 </div>
 
                 <button 

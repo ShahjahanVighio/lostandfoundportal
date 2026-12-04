@@ -1,0 +1,21 @@
+[data-bs-theme='dark'] body {
+  background-color: #121417;
+  color: #e9ecef;
+}
+
+[data-bs-theme='dark'] .bg-light {
+  background-color: #1a1d21 !important;
+}
+
+[data-bs-theme='dark'] .bg-white {
+  background-color: #212529 !important;
+}
+
+[data-bs-theme='dark'] .text-dark {
+  color: #f8f9fa !important;
+}
+
+[data-bs-theme='dark'] .card {
+  background-color: #212529;
+  color: #f8f9fa;
+}

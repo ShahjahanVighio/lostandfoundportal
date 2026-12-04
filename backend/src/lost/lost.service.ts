@@ -1,31 +1,113 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LostItem } from './lost.entity';
+import { FoundItem } from '../found/found.entity';
 import { CreateLostDto } from './dto/create-lost.dto';
-import { User } from '../users/user.entity';
+import { User, UserRole } from '../users/user.entity';
+import { isMatch } from '../utils/matcher.util';
+import { ItemFilterQuery, queryPaginatedItems } from '../common/utils/item-query.util';
+import { deleteUploadedFile } from '../common/utils/upload.config';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class LostService {
   constructor(
     @InjectRepository(LostItem)
     private lostRepo: Repository<LostItem>,
+    @InjectRepository(FoundItem)
+    private foundRepo: Repository<FoundItem>,
+    private notificationsService: NotificationsService,
   ) {}
 
   // STATUS UPDATE METHOD (Fix: lostRepo use kiya hai)
   async updateStatus(id: number, status: string) {
-    const item = await this.findOne(id); // Check if exists
+    if (!['lost', 'resolved'].includes(status)) {
+      throw new BadRequestException('Invalid status');
+    }
+    await this.findOne(id); // Check if exists
     await this.lostRepo.update(id, { status: status });
     return { message: 'Status updated successfully', id, status };
+  }
+
+  async update(
+    id: number,
+    dto: Partial<CreateLostDto>,
+    user: { id: number; role: string },
+    file?: Express.Multer.File,
+  ) {
+    const item = await this.findOne(id);
+    if (item.createdBy?.id !== user.id && user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('You can only edit your own reports');
+    }
+    if (item.status === 'resolved') {
+      throw new BadRequestException('Resolved items cannot be edited');
+    }
+
+    if (dto.title !== undefined) item.title = dto.title;
+    if (dto.description !== undefined) item.description = dto.description;
+    if (dto.location !== undefined) item.location = dto.location;
+    if (dto.category !== undefined) item.category = dto.category;
+    if (dto.isUrgent !== undefined) {
+      item.isUrgent = dto.isUrgent === true || dto.isUrgent === 'true';
+    }
+    if (dto.eventDate !== undefined) item.eventDate = dto.eventDate;
+    if (file) {
+      await deleteUploadedFile(item.imageUrl);
+      item.imageUrl = file.filename;
+    }
+
+    return this.lostRepo.save(item);
+  }
+
+  async remove(id: number, user: { id: number; role: string }) {
+    const item = await this.findOne(id);
+    if (item.createdBy?.id !== user.id && user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('You can only delete your own reports');
+    }
+    await deleteUploadedFile(item.imageUrl);
+    await this.lostRepo.delete(id);
+    return { message: 'Lost item deleted' };
+  }
+
+  async findMatches(id: number) {
+    const lostItem = await this.findOne(id);
+    const foundItems = await this.foundRepo.find({
+      where: { status: 'found' },
+      relations: ['createdBy'],
+      order: { createdAt: 'DESC' },
+    });
+    const sourceText = `${lostItem.title} ${lostItem.description}`;
+    return foundItems.filter((item) =>
+      isMatch(sourceText, `${item.title} ${item.description}`),
+    );
   }
 
   async create(dto: CreateLostDto, user: User, file: Express.Multer.File) {
     const item = this.lostRepo.create({
       ...dto,
+      category: dto.category || 'Other',
+      isUrgent: dto.isUrgent === true || dto.isUrgent === 'true',
       createdBy: user,
-      imageUrl: file ? file.filename : undefined, 
+      imageUrl: file ? file.filename : undefined,
     });
-    return this.lostRepo.save(item);
+    const saved = await this.lostRepo.save(item);
+
+    // Notify owners of matching active found items
+    const matches = await this.findMatches(saved.id);
+    for (const match of matches) {
+      if (match.createdBy?.id && match.createdBy.id !== user.id) {
+        await this.notificationsService.createForUser({
+          userId: match.createdBy.id,
+          type: 'match',
+          message: `A newly reported lost item ("${saved.title}") may match your found post "${match.title}".`,
+          itemType: 'lost',
+          itemId: saved.id,
+        });
+      }
+    }
+
+    return saved;
   }
 
   async findByUserId(userId: number) {
@@ -36,22 +118,8 @@ export class LostService {
     });
   }
 
-  async findAll(page = 1, limit = 10, keyword?: string, location?: string) {
-    const qb = this.lostRepo.createQueryBuilder('lost');
-    qb.leftJoinAndSelect('lost.createdBy', 'user'); 
-
-    if (keyword) {
-      qb.andWhere('(lost.title ILIKE :keyword OR lost.description ILIKE :keyword)', { keyword: `%${keyword}%` });
-    }
-
-    if (location) {
-      qb.andWhere('lost.location ILIKE :location', { location: `%${location}%` });
-    }
-
-    qb.skip((page - 1) * limit).take(limit).orderBy('lost.createdAt', 'DESC');
-    const [items, total] = await qb.getManyAndCount();
-
-    return { data: items, total, page, lastPage: Math.ceil(total / limit) };
+  async findAll(query: ItemFilterQuery = {}) {
+    return queryPaginatedItems(this.lostRepo, 'lost', query);
   }
 
   async findOne(id: number) {
