@@ -52,14 +52,15 @@ const Navbar = () => {
          }}>
       <div className="container py-1">
         {/* Brand Logo */}
-        <Link className="navbar-brand fw-bolder fs-4 d-flex align-items-center gap-1" to="/" 
+        <Link className="navbar-brand fw-bolder fs-4 d-flex align-items-center gap-2" to="/" 
               style={{ 
                 background: 'linear-gradient(to right, #ffffff, #00d4ff)',
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',
                 letterSpacing: '-0.8px'
               }}>
-          Spot<span style={{ color: '#00d4ff', WebkitTextFillColor: '#00d4ff' }}>my</span>stuff
+          <img src="/logo.svg" alt="Spotmystuff Logo" width={30} height={30} className="rounded-2" />
+          <span>Spot<span style={{ color: '#00d4ff', WebkitTextFillColor: '#00d4ff' }}>my</span>stuff</span>
         </Link>
         
         <button className="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
