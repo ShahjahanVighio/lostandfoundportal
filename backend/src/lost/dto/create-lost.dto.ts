@@ -20,4 +20,10 @@ export class CreateLostDto {
   @IsOptional()
   @IsString()
   eventDate?: string;
+
+  @IsOptional()
+  lat?: number | string;
+
+  @IsOptional()
+  lng?: number | string;
 }

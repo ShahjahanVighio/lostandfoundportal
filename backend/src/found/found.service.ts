@@ -64,6 +64,8 @@ export class FoundService {
       item.isUrgent = dto.isUrgent === true || dto.isUrgent === 'true';
     }
     if (dto.eventDate !== undefined) item.eventDate = dto.eventDate;
+    if (dto.lat !== undefined) item.lat = dto.lat !== '' ? Number(dto.lat) : null;
+    if (dto.lng !== undefined) item.lng = dto.lng !== '' ? Number(dto.lng) : null;
     if (file) {
       await deleteUploadedFile(item.imageUrl);
       item.imageUrl = file.filename;
@@ -92,12 +94,23 @@ export class FoundService {
     );
   }
 
+  async predictRecovery(id: number) {
+    const item = await this.findOne(id);
+    const [row] = await this.foundRepo.query(
+      `SELECT * FROM predict_recovery_likelihood($1, $2, $3, $4)`,
+      [item.category, item.location, Boolean(item.imageUrl), Boolean(item.isUrgent)],
+    );
+    return row;
+  }
+
   // 3. Create a new found item
   async create(dto: CreateFoundDto, user: User, file: Express.Multer.File) {
     const item = this.foundRepo.create({
       ...dto,
       category: dto.category || 'Other',
       isUrgent: dto.isUrgent === true || dto.isUrgent === 'true',
+      lat: dto.lat !== undefined && dto.lat !== '' ? Number(dto.lat) : null,
+      lng: dto.lng !== undefined && dto.lng !== '' ? Number(dto.lng) : null,
       createdBy: user,
       imageUrl: file ? file.filename : undefined,
     });

@@ -20,4 +20,10 @@ export class CreateFoundDto {
   @IsOptional()
   @IsString()
   eventDate?: string;
+
+  @IsOptional()
+  lat?: number | string;
+
+  @IsOptional()
+  lng?: number | string;
 }

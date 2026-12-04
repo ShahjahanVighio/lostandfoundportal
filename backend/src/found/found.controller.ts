@@ -29,6 +29,9 @@ export class FoundController {
     @Query('category') category?: string,
     @Query('status') status?: string,
     @Query('sort') sort?: 'newest' | 'oldest',
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
+    @Query('radiusMeters') radiusMeters?: string,
   ) {
     return this.foundService.findAll({
       page: page ? Number(page) : 1,
@@ -38,6 +41,9 @@ export class FoundController {
       category,
       status,
       sort,
+      lat: lat ? Number(lat) : undefined,
+      lng: lng ? Number(lng) : undefined,
+      radiusMeters: radiusMeters ? Number(radiusMeters) : undefined,
     });
   }
 
@@ -50,6 +56,11 @@ export class FoundController {
   @Get(':id/matches')
   findMatches(@Param('id', ParseIntPipe) id: number) {
     return this.foundService.findMatches(id);
+  }
+
+  @Get(':id/prediction')
+  predictRecovery(@Param('id', ParseIntPipe) id: number) {
+    return this.foundService.predictRecovery(id);
   }
 
   @Get(':id')

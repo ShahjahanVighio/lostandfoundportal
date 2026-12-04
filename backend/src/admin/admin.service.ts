@@ -156,6 +156,77 @@ export class AdminService {
     });
   }
 
+  async runKddEtl() {
+    await this.dataSource.query('CALL run_kdd_etl()');
+    const [olapByCategory, olapByLocation, totals] = await Promise.all([
+      this.dataSource.query(`
+        SELECT dc.category_name AS category,
+               COUNT(*)::int AS total,
+               COUNT(*) FILTER (WHERE f.is_resolved)::int AS resolved
+        FROM dw_fact_reports f
+        JOIN dw_dim_category dc ON dc.category_key = f.category_key
+        GROUP BY dc.category_name
+        ORDER BY total DESC
+      `),
+      this.dataSource.query(`
+        SELECT dl.location_name AS location,
+               COUNT(*)::int AS total,
+               COUNT(*) FILTER (WHERE f.is_resolved)::int AS resolved
+        FROM dw_fact_reports f
+        JOIN dw_dim_location dl ON dl.location_key = f.location_key
+        GROUP BY dl.location_name
+        ORDER BY total DESC
+        LIMIT 6
+      `),
+      this.dataSource.query(`SELECT COUNT(*)::int AS total_facts FROM dw_fact_reports`),
+    ]);
+
+    return {
+      totalFacts: totals[0]?.total_facts ?? 0,
+      olapByCategory,
+      olapByLocation,
+    };
+  }
+
+  async explainQueries(keyword: string) {
+    const ftsPlan = await this.dataSource.query(
+      `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+       SELECT id, title FROM lost_item
+       WHERE "deletedAt" IS NULL
+         AND search_vector @@ websearch_to_tsquery('english', $1)`,
+      [keyword],
+    );
+
+    const partitionPlan = await this.dataSource.query(
+      `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+       SELECT id, "tableName", action FROM activity_logs
+       WHERE "createdAt" >= '2026-12-01 00:00:00+00'
+         AND "createdAt" < '2027-01-01 00:00:00+00'`,
+    );
+
+    return {
+      ftsPlan: ftsPlan[0]['QUERY PLAN'][0],
+      partitionPlan: partitionPlan[0]['QUERY PLAN'][0],
+    };
+  }
+
+  async archiveOldResolved(days: number) {
+    await this.dataSource.query('CALL archive_resolved_items($1)', [Math.max(0, Number(days))]);
+    const [archivedCount] = await this.dataSource.query(
+      'SELECT COUNT(*)::int AS count FROM archived_items',
+    );
+    return { archivedCount: archivedCount?.count ?? 0 };
+  }
+
+  async getExternalViews() {
+    const [publicLost, publicFound, adminClaims] = await Promise.all([
+      this.dataSource.query('SELECT * FROM v_public_lost_items LIMIT 5'),
+      this.dataSource.query('SELECT * FROM v_public_found_items LIMIT 5'),
+      this.dataSource.query('SELECT * FROM v_admin_claim_overview LIMIT 5'),
+    ]);
+    return { publicLost, publicFound, adminClaims };
+  }
+
   async getTrash() {
     const [lost, found] = await Promise.all([
       this.lostRepo.find({

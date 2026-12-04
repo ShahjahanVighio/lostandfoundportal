@@ -31,6 +31,9 @@ export class LostController {
     @Query('category') category?: string,
     @Query('status') status?: string,
     @Query('sort') sort?: 'newest' | 'oldest',
+    @Query('lat') lat?: string,
+    @Query('lng') lng?: string,
+    @Query('radiusMeters') radiusMeters?: string,
   ) {
     return this.lostService.findAll({
       page: page ? Number(page) : 1,
@@ -40,6 +43,9 @@ export class LostController {
       category,
       status,
       sort,
+      lat: lat ? Number(lat) : undefined,
+      lng: lng ? Number(lng) : undefined,
+      radiusMeters: radiusMeters ? Number(radiusMeters) : undefined,
     });
   }
 
@@ -53,6 +59,12 @@ export class LostController {
   @Get(':id/matches')
   findMatches(@Param('id', ParseIntPipe) id: number) {
     return this.lostService.findMatches(id);
+  }
+
+  // 4b. In-DB Recovery Likelihood Classification
+  @Get(':id/prediction')
+  predictRecovery(@Param('id', ParseIntPipe) id: number) {
+    return this.lostService.predictRecovery(id);
   }
 
   // 5. Get Single Item Details

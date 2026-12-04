@@ -14,6 +14,13 @@ const ItemDetails = () => {
   const [item, setItem] = useState<any>(null);
   const [myClaim, setMyClaim] = useState<any>(null);
   const [matches, setMatches] = useState<any[]>([]);
+  const [prediction, setPrediction] = useState<any>(null);
+  const [pickupSlot, setPickupSlot] = useState<any>(null);
+  const [slotForm, setSlotForm] = useState({
+    deskName: 'Main Gate Security Desk',
+    startTime: '',
+    endTime: '',
+  });
   const [bookmarked, setBookmarked] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -22,16 +29,24 @@ const ItemDetails = () => {
 
   const fetchDetails = async () => {
     try {
-      const [itemRes, claimRes, matchRes, bookmarkRes] = await Promise.all([
+      const [itemRes, claimRes, matchRes, bookmarkRes, predRes] = await Promise.all([
         API.get(`/${type}/${id}`),
         API.get(`/claims/my/${type}/${id}`).catch(() => ({ data: null })),
         API.get(`/${type}/${id}/matches`).catch(() => ({ data: [] })),
         API.get(`/bookmarks/check/${type}/${id}`).catch(() => ({ data: { bookmarked: false } })),
+        API.get(`/${type}/${id}/prediction`).catch(() => ({ data: null })),
       ]);
+      const loadedClaim = claimRes.data?.data || claimRes.data || null;
       setItem(itemRes.data.data || itemRes.data);
-      setMyClaim(claimRes.data?.data || claimRes.data || null);
+      setMyClaim(loadedClaim);
       setMatches(Array.isArray(matchRes.data) ? matchRes.data : matchRes.data?.data || []);
       setBookmarked(Boolean(bookmarkRes.data?.bookmarked));
+      setPrediction(predRes.data || null);
+
+      if (loadedClaim?.id) {
+        const slotRes = await API.get(`/pickup-slots/claim/${loadedClaim.id}`).catch(() => ({ data: null }));
+        setPickupSlot(slotRes.data || null);
+      }
     } catch (err) {
       console.error('Error fetching details', err);
     } finally {
@@ -100,6 +115,26 @@ const ItemDetails = () => {
       showToast('Link copied to clipboard!', 'success');
     } catch {
       showToast('Could not copy link', 'danger');
+    }
+  };
+
+  const handleBookPickup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myClaim?.id) return;
+    try {
+      setSubmitting(true);
+      const res = await API.post('/pickup-slots', {
+        claimId: myClaim.id,
+        deskName: slotForm.deskName,
+        startTime: new Date(slotForm.startTime).toISOString(),
+        endTime: new Date(slotForm.endTime).toISOString(),
+      });
+      setPickupSlot(res.data);
+      showToast('Pickup slot booked!', 'success');
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Could not book pickup slot', 'danger');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -222,6 +257,30 @@ const ItemDetails = () => {
                     <p className="lead fs-6 text-secondary mb-0">{item.description}</p>
                   </div>
 
+                  {prediction && item.status !== 'resolved' && (
+                    <div className="p-3 rounded-4 border mb-4 bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                      <div>
+                        <div className="small fw-bold text-dark">
+                          🤖 Recovery Likelihood:{' '}
+                          <span
+                            className={`badge rounded-pill ms-1 ${
+                              prediction.likelihood === 'High'
+                                ? 'bg-success'
+                                : prediction.likelihood === 'Medium'
+                                ? 'bg-warning text-dark'
+                                : 'bg-secondary'
+                            }`}
+                          >
+                            {prediction.likelihood} ({prediction.score}%)
+                          </span>
+                        </div>
+                        <div className="text-muted" style={{ fontSize: '0.75rem' }}>
+                          {prediction.rationale}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Owner Info */}
                   <div className="d-flex align-items-center border-top pt-4 mt-4 gap-3">
                     <UserAvatar user={item.createdBy} size={45} fontSize="1.1rem" />
@@ -236,6 +295,67 @@ const ItemDetails = () => {
                     {item.status === 'resolved' ? (
                       <div className="bg-success-subtle text-success p-3 rounded-4 text-center border border-success border-opacity-25">
                         <h5 className="mb-0 fw-bold">🎉 This item has been recovered!</h5>
+                        {myClaim?.status === 'approved' && (
+                          <div className="mt-3 text-start bg-white p-3 rounded-3 border text-dark">
+                            {pickupSlot ? (
+                              <div className="small">
+                                <strong>📅 Desk Pickup Booked:</strong> {pickupSlot.deskName}
+                                <div className="text-muted">
+                                  {new Date(pickupSlot.startTime).toLocaleString()} –{' '}
+                                  {new Date(pickupSlot.endTime).toLocaleTimeString()}
+                                </div>
+                              </div>
+                            ) : (
+                              <form onSubmit={handleBookPickup}>
+                                <div className="small fw-bold mb-2">
+                                  Book Campus Desk Pickup Slot
+                                </div>
+                                <select
+                                  className="form-select form-select-sm mb-2"
+                                  value={slotForm.deskName}
+                                  onChange={(e) =>
+                                    setSlotForm({ ...slotForm, deskName: e.target.value })
+                                  }
+                                >
+                                  <option value="Main Gate Security Desk">Main Gate Security Desk</option>
+                                  <option value="Admin Block Reception">Admin Block Reception</option>
+                                  <option value="Library Help Desk">Library Help Desk</option>
+                                </select>
+                                <div className="row g-2 mb-2">
+                                  <div className="col-6">
+                                    <input
+                                      type="datetime-local"
+                                      className="form-control form-control-sm"
+                                      value={slotForm.startTime}
+                                      onChange={(e) =>
+                                        setSlotForm({ ...slotForm, startTime: e.target.value })
+                                      }
+                                      required
+                                    />
+                                  </div>
+                                  <div className="col-6">
+                                    <input
+                                      type="datetime-local"
+                                      className="form-control form-control-sm"
+                                      value={slotForm.endTime}
+                                      onChange={(e) =>
+                                        setSlotForm({ ...slotForm, endTime: e.target.value })
+                                      }
+                                      required
+                                    />
+                                  </div>
+                                </div>
+                                <button
+                                  type="submit"
+                                  disabled={submitting}
+                                  className="btn btn-dark btn-sm rounded-pill px-3"
+                                >
+                                  {submitting ? 'Booking...' : 'Book Pickup Slot'}
+                                </button>
+                              </form>
+                            )}
+                          </div>
+                        )}
                       </div>
                     ) : isOwnerOrAdmin ? (
                       <div className="d-flex gap-2">

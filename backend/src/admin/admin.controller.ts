@@ -3,8 +3,10 @@ import {
   Controller,
   Get,
   Patch,
+  Post,
   Delete,
   Param,
+  Query,
   Req,
   UseGuards,
   ParseIntPipe,
@@ -25,6 +27,26 @@ export class AdminController {
   @Get('analytics')
   getAnalytics() {
     return this.adminService.getAnalytics();
+  }
+
+  @Post('adbms/etl')
+  runEtl() {
+    return this.adminService.runKddEtl();
+  }
+
+  @Get('adbms/explain')
+  explainQueries(@Query('keyword') keyword?: string) {
+    return this.adminService.explainQueries(keyword || 'charger');
+  }
+
+  @Post('adbms/archive')
+  archiveOld(@Body('days') days?: number) {
+    return this.adminService.archiveOldResolved(days ?? 30);
+  }
+
+  @Get('adbms/views')
+  getExternalViews() {
+    return this.adminService.getExternalViews();
   }
 
   @Get('audit-logs')

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import API from '../api/axios';
 import { Link } from 'react-router-dom';
-import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
+import { CAMPUS_COORDS, CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 import UserAvatar from '../components/UserAvatar';
 
 type ViewTab = 'all' | 'lost' | 'found' | 'recovered' | 'not_recovered';
@@ -14,6 +14,8 @@ const Home = () => {
   const [locationFilter, setLocationFilter] = useState('');
   const [viewTab, setViewTab] = useState<ViewTab>('all');
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
+  const [nearZone, setNearZone] = useState('');
+  const [radiusMeters, setRadiusMeters] = useState('300');
   const [page, setPage] = useState(1);
   const [lostLastPage, setLostLastPage] = useState(1);
   const [foundLastPage, setFoundLastPage] = useState(1);
@@ -29,6 +31,11 @@ const Home = () => {
       if (searchTerm.trim()) baseParams.set('keyword', searchTerm.trim());
       if (locationFilter.trim()) baseParams.set('location', locationFilter.trim());
       if (category !== 'All') baseParams.set('category', category);
+      if (nearZone && CAMPUS_COORDS[nearZone]) {
+        baseParams.set('lat', String(CAMPUS_COORDS[nearZone].lat));
+        baseParams.set('lng', String(CAMPUS_COORDS[nearZone].lng));
+        baseParams.set('radiusMeters', radiusMeters);
+      }
 
       const lostParams = new URLSearchParams(baseParams);
       const foundParams = new URLSearchParams(baseParams);
@@ -62,12 +69,13 @@ const Home = () => {
       fetchItems();
     }, 250);
     return () => clearTimeout(timer);
-  }, [searchTerm, category, locationFilter, viewTab, sort, page]);
+  }, [searchTerm, category, locationFilter, viewTab, sort, nearZone, radiusMeters, page]);
 
   const hasActiveFilters =
     Boolean(searchTerm.trim()) ||
     category !== 'All' ||
     Boolean(locationFilter.trim()) ||
+    Boolean(nearZone) ||
     viewTab !== 'all' ||
     sort !== 'newest';
 
@@ -75,6 +83,8 @@ const Home = () => {
     setSearchTerm('');
     setCategory('All');
     setLocationFilter('');
+    setNearZone('');
+    setRadiusMeters('300');
     setViewTab('all');
     setSort('newest');
     setPage(1);
@@ -265,6 +275,37 @@ const Home = () => {
                     <option value="oldest">Sort: Oldest First</option>
                   </select>
                 </div>
+                <div className="col-sm-3">
+                  <select
+                    className="form-select border-0 shadow-sm rounded-3"
+                    value={nearZone}
+                    onChange={(e) => {
+                      setPage(1);
+                      setNearZone(e.target.value);
+                    }}
+                  >
+                    <option value="">Near Building (Any)</option>
+                    {CAMPUS_LOCATIONS.map((loc) => (
+                      <option key={loc} value={loc}>Near {loc}</option>
+                    ))}
+                  </select>
+                </div>
+                {nearZone && (
+                  <div className="col-sm-2">
+                    <select
+                      className="form-select border-0 shadow-sm rounded-3"
+                      value={radiusMeters}
+                      onChange={(e) => {
+                        setPage(1);
+                        setRadiusMeters(e.target.value);
+                      }}
+                    >
+                      <option value="200">200m</option>
+                      <option value="500">500m</option>
+                      <option value="1000">1km</option>
+                    </select>
+                  </div>
+                )}
                 {hasActiveFilters && (
                   <div className="col-sm-auto">
                     <button

@@ -33,6 +33,20 @@ export class LostItem {
   @Column({ nullable: true })
   eventDate: string;
 
+  @Column({ type: 'double precision', nullable: true })
+  lat: number | null;
+
+  @Column({ type: 'double precision', nullable: true })
+  lng: number | null;
+
+  @Column({
+    type: 'tsvector',
+    generatedType: 'STORED',
+    asExpression: `setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(location, '')), 'B') || setweight(to_tsvector('english', coalesce(description, '')), 'C')`,
+    select: false,
+  })
+  search_vector: any;
+
   @CreateDateColumn()
   createdAt: Date;
 

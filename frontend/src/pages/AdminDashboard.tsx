@@ -14,7 +14,10 @@ const AdminDashboard = () => {
   const [analytics, setAnalytics] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [trashItems, setTrashItems] = useState<any[]>([]);
-  const [tab, setTab] = useState<'items' | 'claims' | 'users' | 'analytics' | 'audit' | 'trash'>('items');
+  const [etlData, setEtlData] = useState<any>(null);
+  const [explainData, setExplainData] = useState<any>(null);
+  const [viewsData, setViewsData] = useState<any>(null);
+  const [tab, setTab] = useState<'items' | 'claims' | 'users' | 'analytics' | 'audit' | 'trash' | 'adbms'>('items');
   const [loading, setLoading] = useState(true);
 
   const fetchAdminData = async () => {
@@ -100,6 +103,46 @@ const AdminDashboard = () => {
       fetchAdminData();
     } catch {
       showToast('Failed to purge item', 'danger');
+    }
+  };
+
+  const handleRunEtl = async () => {
+    try {
+      const res = await API.post('/admin/adbms/etl');
+      setEtlData(res.data);
+      showToast(`KDD ETL completed (${res.data.totalFacts} facts loaded)`, 'success');
+    } catch {
+      showToast('Failed to run ETL', 'danger');
+    }
+  };
+
+  const handleRunExplain = async () => {
+    try {
+      const res = await API.get('/admin/adbms/explain?keyword=charger');
+      setExplainData(res.data);
+      showToast('EXPLAIN ANALYZE plan loaded', 'info');
+    } catch {
+      showToast('Failed to run EXPLAIN ANALYZE', 'danger');
+    }
+  };
+
+  const handleLoadViews = async () => {
+    try {
+      const res = await API.get('/admin/adbms/views');
+      setViewsData(res.data);
+      showToast('External SQL Views loaded', 'info');
+    } catch {
+      showToast('Failed to load views', 'danger');
+    }
+  };
+
+  const handleArchiveOld = async () => {
+    try {
+      const res = await API.post('/admin/adbms/archive', { days: 30 });
+      showToast(`Archive procedure ran (${res.data.archivedCount} total archived)`, 'success');
+      fetchAdminData();
+    } catch {
+      showToast('Failed to run archive procedure', 'danger');
     }
   };
 
@@ -195,6 +238,12 @@ const AdminDashboard = () => {
             onClick={() => setTab('trash')}
           >
             Trash ({trashItems.length})
+          </button>
+          <button 
+            className={`btn rounded-pill px-4 fw-bold ${tab === 'adbms' ? 'btn-dark' : 'btn-light'}`}
+            onClick={() => setTab('adbms')}
+          >
+            ADBMS Lab
           </button>
         </div>
 
@@ -463,6 +512,74 @@ const AdminDashboard = () => {
                 </tbody>
               </table>
             </div>
+          </div>
+        ) : tab === 'adbms' ? (
+          <div className="row g-4">
+            <div className="col-12">
+              <div className="card border-0 shadow-sm rounded-4 p-4">
+                <h5 className="fw-bold mb-2">🧪 PostgreSQL ADBMS Lab</h5>
+                <p className="text-muted small mb-3">
+                  Execute Star Schema KDD ETL, inspect live EXPLAIN (ANALYZE, BUFFERS) plans, query External RBAC Views, and run Stored Procedures.
+                </p>
+                <div className="d-flex flex-wrap gap-2">
+                  <button className="btn btn-dark btn-sm rounded-pill px-4" onClick={handleRunEtl}>
+                    Run KDD ETL (Star Schema)
+                  </button>
+                  <button className="btn btn-outline-primary btn-sm rounded-pill px-4" onClick={handleRunExplain}>
+                    Run EXPLAIN ANALYZE
+                  </button>
+                  <button className="btn btn-outline-success btn-sm rounded-pill px-4" onClick={handleLoadViews}>
+                    Inspect External SQL Views
+                  </button>
+                  <button className="btn btn-outline-secondary btn-sm rounded-pill px-4" onClick={handleArchiveOld}>
+                    Archive Resolved (&gt;30d)
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {etlData && (
+              <div className="col-md-6">
+                <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+                  <h6 className="fw-bold mb-3">⭐ Star Schema Fact Summary ({etlData.totalFacts} facts)</h6>
+                  {etlData.olapByCategory?.map((row: any) => (
+                    <div key={row.category} className="d-flex justify-content-between py-1 border-bottom small">
+                      <span>{row.category}</span>
+                      <span><strong>{row.total}</strong> ({row.resolved} resolved)</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {explainData && (
+              <div className="col-md-6">
+                <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+                  <h6 className="fw-bold mb-2">⚡ EXPLAIN ANALYZE Plans</h6>
+                  <div className="small mb-2">
+                    <strong>FTS GIN Plan Node:</strong>{' '}
+                    <span className="badge bg-info text-dark">{explainData.ftsPlan?.Plan?.['Node Type']}</span>{' '}
+                    ({explainData.ftsPlan?.['Execution Time']} ms)
+                  </div>
+                  <div className="small">
+                    <strong>Partitioned Activity Logs Node:</strong>{' '}
+                    <span className="badge bg-success">{explainData.partitionPlan?.Plan?.['Node Type']}</span>{' '}
+                    ({explainData.partitionPlan?.['Execution Time']} ms)
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {viewsData && (
+              <div className="col-12">
+                <div className="card border-0 shadow-sm rounded-4 p-4">
+                  <h6 className="fw-bold mb-2">👁️ External Schema View (v_public_lost_items)</h6>
+                  <pre className="bg-light p-3 rounded-3 small mb-0" style={{ maxHeight: '220px', overflow: 'auto' }}>
+                    {JSON.stringify(viewsData.publicLost, null, 2)}
+                  </pre>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="card border-0 shadow-sm rounded-4 overflow-hidden">

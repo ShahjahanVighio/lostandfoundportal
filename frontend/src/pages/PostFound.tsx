@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import API from '../api/axios';
 import { useNavigate, Link } from 'react-router-dom';
-import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
+import { CAMPUS_COORDS, CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 import { useToast } from '../context/ToastContext';
 
 const PostFound = () => {
@@ -36,6 +36,11 @@ const PostFound = () => {
     formData.append('category', category);
     if (eventDate) formData.append('eventDate', eventDate);
     formData.append('isUrgent', String(isUrgent));
+    const coords = CAMPUS_COORDS[location.trim()];
+    if (coords) {
+      formData.append('lat', String(coords.lat));
+      formData.append('lng', String(coords.lng));
+    }
     if (image) formData.append('image', image);
 
     try {
