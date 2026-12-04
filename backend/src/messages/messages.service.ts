@@ -11,13 +11,16 @@ import { filter, map } from 'rxjs/operators';
 import { Conversation } from './conversation.entity';
 import { DirectMessage } from './direct-message.entity';
 import { User } from '../users/user.entity';
+import { deleteUploadedFile } from '../common/utils/upload.config';
 
 @Injectable()
 export class MessagesService {
   private readonly stream$ = new Subject<{
     recipientUserId: number;
     conversationId: number;
-    message: DirectMessage;
+    eventType: 'message' | 'reaction' | 'delete';
+    message?: DirectMessage;
+    messageId?: number;
   }>();
 
   constructor(
@@ -33,7 +36,12 @@ export class MessagesService {
     return this.stream$.asObservable().pipe(
       filter((e) => e.recipientUserId === userId),
       map((e) => ({
-        data: { conversationId: e.conversationId, message: e.message },
+        data: {
+          eventType: e.eventType,
+          conversationId: e.conversationId,
+          message: e.message,
+          messageId: e.messageId,
+        },
       })),
     );
   }
@@ -105,10 +113,18 @@ export class MessagesService {
             isRead: false,
           },
         });
+        const preview = lastMsg
+          ? lastMsg.text ||
+            (lastMsg.attachmentType === 'audio'
+              ? '🎤 Voice note'
+              : lastMsg.attachmentType === 'image'
+              ? '📷 Photo'
+              : `📎 ${lastMsg.attachmentName || 'File'}`)
+          : '';
         return {
           ...conv,
           otherUser,
-          lastMessage: lastMsg?.text || '',
+          lastMessage: preview,
           unreadCount,
         };
       }),
@@ -142,7 +158,6 @@ export class MessagesService {
   async getMessages(conversationId: number, userId: number) {
     await this.verifyParticipant(conversationId, userId);
 
-    // Mark incoming messages as read
     await this.msgRepo
       .createQueryBuilder()
       .update(DirectMessage)
@@ -155,21 +170,52 @@ export class MessagesService {
 
     return this.msgRepo.find({
       where: { conversation: { id: conversationId } },
+      relations: ['replyTo', 'replyTo.sender'],
       order: { createdAt: 'ASC' },
     });
   }
 
-  async sendMessage(conversationId: number, userId: number, text: string) {
-    if (!text?.trim()) throw new BadRequestException('Message text is required');
+  async sendMessage(
+    conversationId: number,
+    userId: number,
+    body: { text?: string; replyToId?: number | string },
+    file?: Express.Multer.File,
+  ) {
+    const cleanText = body.text?.trim() || null;
+    if (!cleanText && !file) {
+      throw new BadRequestException('Message text or attachment is required');
+    }
     const conv = await this.verifyParticipant(conversationId, userId);
+
+    let replyTo: DirectMessage | null = null;
+    if (body.replyToId) {
+      replyTo = await this.msgRepo.findOne({
+        where: { id: Number(body.replyToId), conversation: { id: conv.id } },
+      });
+    }
+
+    let attachmentType: 'image' | 'audio' | 'file' | null = null;
+    if (file) {
+      const mime = file.mimetype.toLowerCase();
+      if (mime.startsWith('image/')) attachmentType = 'image';
+      else if (mime.startsWith('audio/') || mime === 'video/webm') attachmentType = 'audio';
+      else attachmentType = 'file';
+    }
 
     const msg = this.msgRepo.create({
       conversation: conv,
       sender: { id: userId } as any,
-      text: text.trim(),
+      text: cleanText,
+      attachmentUrl: file ? file.filename : null,
+      attachmentType,
+      attachmentName: file ? file.originalname : null,
+      replyTo,
     });
     const saved = await this.msgRepo.save(msg);
-    const full = (await this.msgRepo.findOne({ where: { id: saved.id } }))!;
+    const full = (await this.msgRepo.findOne({
+      where: { id: saved.id },
+      relations: ['replyTo', 'replyTo.sender'],
+    }))!;
 
     await this.convRepo.update(conv.id, { lastMessageAt: new Date() });
 
@@ -177,9 +223,59 @@ export class MessagesService {
     this.stream$.next({
       recipientUserId: otherUserId,
       conversationId: conv.id,
+      eventType: 'message',
       message: full,
     });
 
     return full;
+  }
+
+  async reactToMessage(messageId: number, userId: number, emoji: string) {
+    const msg = await this.msgRepo.findOne({
+      where: { id: messageId },
+      relations: ['conversation', 'conversation.user1', 'conversation.user2', 'replyTo', 'replyTo.sender'],
+    });
+    if (!msg) throw new NotFoundException('Message not found');
+    const conv = msg.conversation;
+    if (conv.user1.id !== userId && conv.user2.id !== userId) {
+      throw new ForbiddenException('Not authorized');
+    }
+
+    msg.reaction = msg.reaction === emoji ? null : emoji;
+    const saved = await this.msgRepo.save(msg);
+
+    const otherUserId = conv.user1.id === userId ? conv.user2.id : conv.user1.id;
+    this.stream$.next({
+      recipientUserId: otherUserId,
+      conversationId: conv.id,
+      eventType: 'reaction',
+      message: saved,
+    });
+    return saved;
+  }
+
+  async unsendMessage(messageId: number, userId: number) {
+    const msg = await this.msgRepo.findOne({
+      where: { id: messageId },
+      relations: ['conversation', 'conversation.user1', 'conversation.user2', 'sender'],
+    });
+    if (!msg) throw new NotFoundException('Message not found');
+    if (msg.sender.id !== userId) {
+      throw new ForbiddenException('You can only unsend your own messages');
+    }
+
+    await deleteUploadedFile(msg.attachmentUrl);
+    await this.msgRepo.delete(messageId);
+
+    const conv = msg.conversation;
+    const otherUserId = conv.user1.id === userId ? conv.user2.id : conv.user1.id;
+    this.stream$.next({
+      recipientUserId: otherUserId,
+      conversationId: conv.id,
+      eventType: 'delete',
+      messageId,
+    });
+
+    return { message: 'Message unsent' };
   }
 }

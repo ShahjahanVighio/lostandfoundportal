@@ -19,8 +19,23 @@ export class DirectMessage {
   @ManyToOne(() => User, { eager: true, onDelete: 'CASCADE' })
   sender: User;
 
-  @Column('text')
-  text: string;
+  @Column({ type: 'text', nullable: true })
+  text: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  attachmentUrl: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  attachmentType: 'image' | 'audio' | 'file' | null;
+
+  @Column({ type: 'text', nullable: true })
+  attachmentName: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  reaction: string | null;
+
+  @ManyToOne(() => DirectMessage, { nullable: true, onDelete: 'SET NULL' })
+  replyTo: DirectMessage | null;
 
   @Column({ default: false })
   isRead: boolean;

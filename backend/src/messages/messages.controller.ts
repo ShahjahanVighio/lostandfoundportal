@@ -1,19 +1,25 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   Req,
   Sse,
   UnauthorizedException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtService } from '@nestjs/jwt';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MessagesService } from './messages.service';
+import { chatAttachmentUploadOptions } from '../common/utils/upload.config';
 
 @Controller('messages')
 export class MessagesController {
@@ -71,11 +77,29 @@ export class MessagesController {
 
   @UseGuards(JwtAuthGuard)
   @Post(':conversationId')
+  @UseInterceptors(FileInterceptor('file', chatAttachmentUploadOptions))
   sendMessage(
     @Param('conversationId', ParseIntPipe) conversationId: number,
-    @Body('text') text: string,
+    @Body() body: { text?: string; replyToId?: number | string },
+    @UploadedFile() file: Express.Multer.File | undefined,
     @Req() req,
   ) {
-    return this.messagesService.sendMessage(conversationId, req.user.id, text);
+    return this.messagesService.sendMessage(conversationId, req.user.id, body, file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('message/:messageId/react')
+  react(
+    @Param('messageId', ParseIntPipe) messageId: number,
+    @Body('emoji') emoji: string,
+    @Req() req,
+  ) {
+    return this.messagesService.reactToMessage(messageId, req.user.id, emoji);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('message/:messageId')
+  unsend(@Param('messageId', ParseIntPipe) messageId: number, @Req() req) {
+    return this.messagesService.unsendMessage(messageId, req.user.id);
   }
 }
