@@ -27,7 +27,7 @@ export class NotificationsService {
     userId: number;
     type: NotificationType;
     message: string;
-    itemType: 'lost' | 'found';
+    itemType: 'lost' | 'found' | 'marketplace';
     itemId: number;
   }) {
     const notification = this.notificationRepo.create({

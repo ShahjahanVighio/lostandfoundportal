@@ -20,7 +20,7 @@ export class Comment {
   itemId: number; // ID of the Lost or Found item
 
   @Column()
-  itemType: 'lost' | 'found';
+  itemType: 'lost' | 'found' | 'marketplace';
 
   @ManyToOne(() => User, { eager: true })
   user: User;

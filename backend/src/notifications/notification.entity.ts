@@ -24,7 +24,7 @@ export class Notification {
   message: string;
 
   @Column()
-  itemType: 'lost' | 'found';
+  itemType: 'lost' | 'found' | 'marketplace';
 
   @Column()
   itemId: number;

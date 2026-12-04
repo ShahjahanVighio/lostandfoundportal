@@ -8,7 +8,7 @@ export class CommentsController {
 
   @Sse('stream/:type/:id')
   stream(
-    @Param('type') type: 'lost' | 'found',
+    @Param('type') type: 'lost' | 'found' | 'marketplace',
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.commentsService.getStreamForItem(type, id);
@@ -17,13 +17,13 @@ export class CommentsController {
   @UseGuards(JwtAuthGuard)
   @Post()
   async create(
-    @Body() body: { text: string; itemId: number; itemType: 'lost' | 'found'; parentId?: number },
+    @Body() body: { text: string; itemId: number; itemType: 'lost' | 'found' | 'marketplace'; parentId?: number },
     @Req() req,
   ) {
     if (!body.text?.trim()) {
       throw new BadRequestException('Comment text is required');
     }
-    if (!['lost', 'found'].includes(body.itemType)) {
+    if (!['lost', 'found', 'marketplace'].includes(body.itemType)) {
       throw new BadRequestException('Invalid itemType');
     }
     return this.commentsService.create(
@@ -39,7 +39,7 @@ export class CommentsController {
 
   @Get(':type/:id')
   async findAll(
-    @Param('type') type: 'lost' | 'found',
+    @Param('type') type: 'lost' | 'found' | 'marketplace',
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.commentsService.findByItem(type, id);

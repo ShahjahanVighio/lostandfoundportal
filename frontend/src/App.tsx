@@ -11,6 +11,9 @@ import ProtectedRoute from './components/ProtectedRoute'; // Import karein
 // Pehle import kar lein
 import AdminDashboard from './pages/AdminDashboard';
 import Messages from './pages/Messages';
+import Marketplace from './pages/Marketplace';
+import PostMarketplace from './pages/PostMarketplace';
+import MarketplaceDetails from './pages/MarketplaceDetails';
 
 function App() {
   return (
@@ -26,6 +29,9 @@ function App() {
         <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
         <Route path="/post-lost" element={<ProtectedRoute><PostLost /></ProtectedRoute>} />
         <Route path="/post-found" element={<ProtectedRoute><PostFound /></ProtectedRoute>} />
+        <Route path="/marketplace" element={<ProtectedRoute><Marketplace /></ProtectedRoute>} />
+        <Route path="/post-marketplace" element={<ProtectedRoute><PostMarketplace /></ProtectedRoute>} />
+        <Route path="/marketplace/:id" element={<ProtectedRoute><MarketplaceDetails /></ProtectedRoute>} />
         <Route path="/:type/:id" element={<ProtectedRoute><ItemDetails /></ProtectedRoute>} />
 
         {/* ✅ ADMIN ROUTE: Isko admin role ke sath protect karein */}

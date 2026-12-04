@@ -19,7 +19,7 @@ export class Conversation {
   user2: User;
 
   @Column({ type: 'varchar', nullable: true })
-  itemType: 'lost' | 'found' | null;
+  itemType: 'lost' | 'found' | 'marketplace' | null;
 
   @Column({ type: 'int', nullable: true })
   itemId: number | null;

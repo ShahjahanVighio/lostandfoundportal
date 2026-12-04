@@ -7,7 +7,7 @@ import UserAvatar from './UserAvatar';
 
 interface Props {
   itemId: number;
-  itemType: 'lost' | 'found';
+  itemType: 'lost' | 'found' | 'marketplace';
   itemOwnerId?: number;
 }
 

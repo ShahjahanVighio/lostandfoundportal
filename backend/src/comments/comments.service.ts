@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Comment } from './comment.entity';
 import { FoundItem } from 'src/found/found.entity';
 import { LostItem } from 'src/lost/lost.entity';
+import { MarketplaceItem } from 'src/marketplace/marketplace.entity';
 import { User, UserRole } from 'src/users/user.entity';
 import { Repository } from 'typeorm';
 import { Subject } from 'rxjs';
@@ -21,11 +22,13 @@ export class CommentsService {
     private readonly lostRepository: Repository<LostItem>,
     @InjectRepository(FoundItem)
     private readonly foundRepository: Repository<FoundItem>,
+    @InjectRepository(MarketplaceItem)
+    private readonly marketplaceRepository: Repository<MarketplaceItem>,
     private readonly notificationsService: NotificationsService,
     private readonly realtimeGateway: RealtimeGateway,
   ) {}
 
-  getStreamForItem(itemType: 'lost' | 'found', itemId: number) {
+  getStreamForItem(itemType: 'lost' | 'found' | 'marketplace', itemId: number) {
     return this.itemUpdates$.asObservable().pipe(
       filter((e) => e.itemType === itemType && e.itemId === itemId),
       map(() => ({ data: { updated: true } })),
@@ -33,7 +36,7 @@ export class CommentsService {
   }
 
   async create(
-    createCommentDto: { text: string; itemId: number; itemType: 'lost' | 'found'; parentId?: number },
+    createCommentDto: { text: string; itemId: number; itemType: 'lost' | 'found' | 'marketplace'; parentId?: number },
     user: User,
   ) {
     const { text, itemId, itemType, parentId } = createCommentDto;
@@ -41,10 +44,14 @@ export class CommentsService {
     const item =
       itemType === 'lost'
         ? await this.lostRepository.findOne({ where: { id: itemId }, relations: ['createdBy'] })
-        : await this.foundRepository.findOne({ where: { id: itemId }, relations: ['createdBy'] });
+        : itemType === 'found'
+          ? await this.foundRepository.findOne({ where: { id: itemId }, relations: ['createdBy'] })
+          : await this.marketplaceRepository.findOne({ where: { id: itemId }, relations: ['createdBy'] });
 
     if (!item) {
-      throw new NotFoundException(`${itemType === 'lost' ? 'Lost' : 'Found'} item not found`);
+      throw new NotFoundException(
+        `${itemType === 'lost' ? 'Lost' : itemType === 'found' ? 'Found' : 'Marketplace'} item not found`,
+      );
     }
 
     let parent: Comment | null = null;
@@ -100,13 +107,13 @@ export class CommentsService {
     return saved;
   }
 
-  async findByItem(itemType: 'lost' | 'found', itemId: number) {
+  async findByItem(itemType: 'lost' | 'found' | 'marketplace', itemId: number) {
     // Recursive CTE to load hierarchical comment threads with depth
     const rows: Array<{
       id: number;
       text: string;
       itemId: number;
-      itemType: 'lost' | 'found';
+      itemType: 'lost' | 'found' | 'marketplace';
       parentId: number | null;
       createdAt: Date;
       depth: number;

@@ -45,7 +45,7 @@ export class MessagesController {
     @Body()
     body: {
       recipientId: number;
-      itemType?: 'lost' | 'found';
+      itemType?: 'lost' | 'found' | 'marketplace';
       itemId?: number;
       itemTitle?: string;
     },

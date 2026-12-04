@@ -117,6 +117,11 @@ const Navbar = () => {
                     <i className="bi bi-search me-1"></i> Report Found
                   </Link>
                 </li>
+                <li className="nav-item">
+                  <Link className="nav-link px-3" to="/marketplace" style={{ color: '#74c0fc' }}>
+                    🛒 Marketplace
+                  </Link>
+                </li>
               </>
             )}
           </ul>

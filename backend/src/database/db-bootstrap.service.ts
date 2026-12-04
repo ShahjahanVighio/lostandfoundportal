@@ -93,8 +93,8 @@ export class DbBootstrapService implements OnModuleInit {
         sql: `ALTER TABLE claims ADD CONSTRAINT chk_claims_item_type CHECK ("itemType" IN ('lost', 'found'));`,
       },
       {
-        name: 'chk_comments_item_type',
-        sql: `ALTER TABLE comments ADD CONSTRAINT chk_comments_item_type CHECK ("itemType" IN ('lost', 'found'));`,
+        name: 'chk_comments_item_type_v2',
+        sql: `ALTER TABLE comments DROP CONSTRAINT IF EXISTS chk_comments_item_type; ALTER TABLE comments ADD CONSTRAINT chk_comments_item_type_v2 CHECK ("itemType" IN ('lost', 'found', 'marketplace'));`,
       },
       {
         name: 'chk_bookmarks_item_type',

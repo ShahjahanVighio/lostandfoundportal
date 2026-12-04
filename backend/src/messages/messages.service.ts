@@ -52,7 +52,7 @@ export class MessagesService {
     currentUserId: number,
     body: {
       recipientId: number;
-      itemType?: 'lost' | 'found';
+      itemType?: 'lost' | 'found' | 'marketplace';
       itemId?: number;
       itemTitle?: string;
     },
