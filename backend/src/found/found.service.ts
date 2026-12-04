@@ -133,6 +133,19 @@ export class FoundService {
     return saved;
   }
 
+  async checkDuplicate(title: string) {
+    const clean = title.trim();
+    if (clean.length < 3) return [];
+    return this.foundRepo
+      .createQueryBuilder('found')
+      .select(['found.id', 'found.title', 'found.location', 'found.createdAt'])
+      .where('found.status = :status', { status: 'found' })
+      .andWhere('similarity(found.title, :clean) > 0.45', { clean })
+      .orderBy('similarity(found.title, :clean)', 'DESC')
+      .limit(3)
+      .getMany();
+  }
+
   // 4. Find all found items
   async findAll(query: ItemFilterQuery = {}) {
     return queryPaginatedItems(this.foundRepo, 'found', query);

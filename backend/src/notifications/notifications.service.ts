@@ -1,14 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Subject } from 'rxjs';
+import { filter, map } from 'rxjs/operators';
 import { Notification, NotificationType } from './notification.entity';
 
 @Injectable()
 export class NotificationsService {
+  private readonly stream$ = new Subject<{ userId: number; notification: Notification }>();
+
   constructor(
     @InjectRepository(Notification)
     private notificationRepo: Repository<Notification>,
   ) {}
+
+  getStreamForUser(userId: number) {
+    return this.stream$.asObservable().pipe(
+      filter((event) => event.userId === userId),
+      map((event) => ({ data: event.notification })),
+    );
+  }
 
   async createForUser(params: {
     userId: number;
@@ -24,7 +35,9 @@ export class NotificationsService {
       itemType: params.itemType,
       itemId: params.itemId,
     });
-    return this.notificationRepo.save(notification);
+    const saved = await this.notificationRepo.save(notification);
+    this.stream$.next({ userId: params.userId, notification: saved });
+    return saved;
   }
 
   async findForUser(userId: number) {

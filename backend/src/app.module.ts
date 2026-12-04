@@ -14,6 +14,8 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { BookmarksModule } from './bookmarks/bookmarks.module';
 import { DatabaseModule } from './database/database.module';
 import { PickupSlotsModule } from './pickup-slots/pickup-slots.module';
+import { FlagsModule } from './flags/flags.module';
+import { ChatModule } from './chat/chat.module';
 @Module({
   imports: [
     // Config module globally
@@ -46,6 +48,8 @@ import { PickupSlotsModule } from './pickup-slots/pickup-slots.module';
     BookmarksModule,
     DatabaseModule,
     PickupSlotsModule,
+    FlagsModule,
+    ChatModule,
   ],
 })
 export class AppModule implements NestModule {

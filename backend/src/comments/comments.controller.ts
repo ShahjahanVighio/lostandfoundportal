@@ -1,10 +1,18 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Req, Sse, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CommentsService } from './comments.service';
 
 @Controller('comments')
 export class CommentsController {
   constructor(private readonly commentsService: CommentsService) {}
+
+  @Sse('stream/:type/:id')
+  stream(
+    @Param('type') type: 'lost' | 'found',
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.commentsService.getStreamForItem(type, id);
+  }
 
   @UseGuards(JwtAuthGuard)
   @Post()

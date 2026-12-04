@@ -44,6 +44,7 @@ export class DbBootstrapService implements OnModuleInit {
       // Composite & partial unique indexes
       `CREATE INDEX IF NOT EXISTS idx_comments_item ON comments ("itemType", "itemId", "createdAt");`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_bookmarks_unique ON bookmarks ("userId", "itemType", "itemId");`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_flags_unique ON flags ("userId", "itemType", "itemId");`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_claims_unique_pending ON claims ("userId", "itemType", "itemId") WHERE status = 'pending';`,
       // JSONB GIN index on audit_logs
       `CREATE INDEX IF NOT EXISTS idx_audit_logs_newdata ON audit_logs USING GIN ("newData");`,
@@ -96,6 +97,10 @@ export class DbBootstrapService implements OnModuleInit {
       {
         name: 'chk_bookmarks_item_type',
         sql: `ALTER TABLE bookmarks ADD CONSTRAINT chk_bookmarks_item_type CHECK ("itemType" IN ('lost', 'found'));`,
+      },
+      {
+        name: 'chk_flags_item_type',
+        sql: `ALTER TABLE flags ADD CONSTRAINT chk_flags_item_type CHECK ("itemType" IN ('lost', 'found'));`,
       },
     ];
 

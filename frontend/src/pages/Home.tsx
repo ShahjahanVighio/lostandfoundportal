@@ -3,12 +3,14 @@ import API from '../api/axios';
 import { Link } from 'react-router-dom';
 import { CAMPUS_COORDS, CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 import UserAvatar from '../components/UserAvatar';
+import CampusMap from '../components/CampusMap';
 
 type ViewTab = 'all' | 'lost' | 'found' | 'recovered' | 'not_recovered';
 
 const Home = () => {
   const [lostItems, setLostItems] = useState<any[]>([]);
   const [foundItems, setFoundItems] = useState<any[]>([]);
+  const [displayMode, setDisplayMode] = useState<'list' | 'map'>('list');
   const [searchTerm, setSearchTerm] = useState('');
   const [category, setCategory] = useState('All');
   const [locationFilter, setLocationFilter] = useState('');
@@ -363,8 +365,8 @@ const Home = () => {
           </Link>
         </div>
 
-        {/* --- View Filter Tabs --- */}
-        <div className="d-flex justify-content-center flex-wrap gap-2 mb-5">
+        {/* --- View Filter Tabs & Map Toggle --- */}
+        <div className="d-flex justify-content-center flex-wrap gap-2 mb-5 align-items-center">
           {[
             { id: 'all', label: 'All' },
             { id: 'lost', label: 'Lost' },
@@ -386,8 +388,20 @@ const Home = () => {
               {t.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setDisplayMode((m) => (m === 'list' ? 'map' : 'list'))}
+            className={`btn rounded-pill px-4 fw-bold shadow-sm ms-md-2 ${
+              displayMode === 'map' ? 'btn-info text-dark' : 'btn-outline-dark'
+            }`}
+          >
+            {displayMode === 'map' ? '📋 List View' : '🗺️ Campus Map'}
+          </button>
         </div>
 
+        {displayMode === 'map' ? (
+          <CampusMap lostItems={lostItems} foundItems={foundItems} />
+        ) : (
         <div className="row g-4">
           {/* --- Lost Items Section --- */}
           {showLostCol && (
@@ -441,6 +455,7 @@ const Home = () => {
             </div>
           )}
         </div>
+        )}
 
         {/* --- Pagination --- */}
         {maxLastPage > 1 && (

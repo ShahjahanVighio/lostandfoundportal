@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import API from '../api/axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { CAMPUS_COORDS, CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
@@ -14,8 +14,22 @@ const PostFound = () => {
   const [isUrgent, setIsUrgent] = useState(false);
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [duplicates, setDuplicates] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (title.trim().length < 3) {
+      setDuplicates([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      API.get(`/found/check-duplicate?title=${encodeURIComponent(title.trim())}`)
+        .then((res) => setDuplicates(res.data || []))
+        .catch(() => setDuplicates([]));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [title]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -116,6 +130,22 @@ const PostFound = () => {
                   />
                   <label htmlFor="foundTitle" className="text-muted">What did you find?</label>
                 </div>
+
+                {duplicates.length > 0 && (
+                  <div className="alert alert-warning border-0 rounded-3 small mb-3">
+                    <strong>Similar active found reports already exist:</strong>
+                    <ul className="mb-0 mt-1 ps-3">
+                      {duplicates.map((d) => (
+                        <li key={d.id}>
+                          <Link to={`/found/${d.id}`} className="fw-bold text-dark">
+                            {d.title}
+                          </Link>{' '}
+                          ({d.location})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 <div className="form-floating mb-3">
                   <select

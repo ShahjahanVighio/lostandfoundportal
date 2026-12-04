@@ -219,6 +219,11 @@ const Comments = ({ itemId, itemType, itemOwnerId }: Props) => {
 
   useEffect(() => {
     fetchComments();
+    const es = new EventSource(`http://localhost:3000/comments/stream/${itemType}/${itemId}`);
+    es.onmessage = () => {
+      fetchComments();
+    };
+    return () => es.close();
   }, [itemId, itemType]);
 
   const postComment = async (e: React.FormEvent) => {

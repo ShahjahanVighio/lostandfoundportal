@@ -3,6 +3,7 @@ import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import UserAvatar from '../components/UserAvatar';
+import { exportToCsv } from '../utils/csvExport';
 
 const AdminDashboard = () => {
   const { user: currentUser } = useAuth();
@@ -14,16 +15,17 @@ const AdminDashboard = () => {
   const [analytics, setAnalytics] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [trashItems, setTrashItems] = useState<any[]>([]);
+  const [flags, setFlags] = useState<any[]>([]);
   const [etlData, setEtlData] = useState<any>(null);
   const [explainData, setExplainData] = useState<any>(null);
   const [viewsData, setViewsData] = useState<any>(null);
-  const [tab, setTab] = useState<'items' | 'claims' | 'users' | 'analytics' | 'audit' | 'trash' | 'adbms'>('items');
+  const [tab, setTab] = useState<'items' | 'claims' | 'users' | 'analytics' | 'audit' | 'trash' | 'flags' | 'adbms'>('items');
   const [loading, setLoading] = useState(true);
 
   const fetchAdminData = async () => {
     setLoading(true);
     try {
-      const [lostRes, foundRes, usersRes, claimsRes, analyticsRes, auditRes, trashRes] = await Promise.all([
+      const [lostRes, foundRes, usersRes, claimsRes, analyticsRes, auditRes, trashRes, flagsRes] = await Promise.all([
         API.get('/lost?limit=100'),
         API.get('/found?limit=100'),
         API.get('/admin/users'),
@@ -31,6 +33,7 @@ const AdminDashboard = () => {
         API.get('/admin/analytics'),
         API.get('/admin/audit-logs'),
         API.get('/admin/trash'),
+        API.get('/flags/admin'),
       ]);
 
       setLostItems(lostRes.data.data || lostRes.data);
@@ -40,6 +43,7 @@ const AdminDashboard = () => {
       setAnalytics(analyticsRes.data);
       setAuditLogs(auditRes.data || []);
       setTrashItems(trashRes.data || []);
+      setFlags(flagsRes.data || []);
     } catch (err) {
       console.error("Admin data fetch error", err);
     } finally {
@@ -146,6 +150,16 @@ const AdminDashboard = () => {
     }
   };
 
+  const handleFlagAction = async (id: number, status: 'reviewed' | 'dismissed') => {
+    try {
+      await API.patch(`/flags/admin/${id}/${status}`);
+      showToast(`Flag marked as ${status}`, 'info');
+      fetchAdminData();
+    } catch {
+      showToast('Failed to update flag', 'danger');
+    }
+  };
+
   const getItemTitle = (itemType: string, itemId: number) => {
     const list = itemType === 'lost' ? lostItems : foundItems;
     return list.find((i) => i.id === itemId)?.title || `#${itemId}`;
@@ -240,11 +254,59 @@ const AdminDashboard = () => {
             Trash ({trashItems.length})
           </button>
           <button 
+            className={`btn rounded-pill px-4 fw-bold ${tab === 'flags' ? 'btn-dark' : 'btn-light'}`}
+            onClick={() => setTab('flags')}
+          >
+            Flags ({flags.filter((f) => f.status === 'pending').length})
+          </button>
+          <button 
             className={`btn rounded-pill px-4 fw-bold ${tab === 'adbms' ? 'btn-dark' : 'btn-light'}`}
             onClick={() => setTab('adbms')}
           >
             ADBMS Lab
           </button>
+        </div>
+
+        <div className="d-flex justify-content-end mb-3 gap-2">
+          {tab === 'items' && (
+            <button
+              className="btn btn-sm btn-outline-dark rounded-pill px-3"
+              onClick={() =>
+                exportToCsv('spotmystuff_items.csv', [
+                  ...lostItems.map((i) => ({ type: 'lost', id: i.id, title: i.title, category: i.category, location: i.location, status: i.status, createdAt: i.createdAt })),
+                  ...foundItems.map((i) => ({ type: 'found', id: i.id, title: i.title, category: i.category, location: i.location, status: i.status, createdAt: i.createdAt })),
+                ])
+              }
+            >
+              ⬇ Export Items CSV
+            </button>
+          )}
+          {tab === 'claims' && (
+            <button
+              className="btn btn-sm btn-outline-dark rounded-pill px-3"
+              onClick={() =>
+                exportToCsv(
+                  'spotmystuff_claims.csv',
+                  claims.map((c) => ({ id: c.id, itemType: c.itemType, itemId: c.itemId, claimant: c.user?.email, status: c.status, otp: c.otp, createdAt: c.createdAt })),
+                )
+              }
+            >
+              ⬇ Export Claims CSV
+            </button>
+          )}
+          {tab === 'audit' && (
+            <button
+              className="btn btn-sm btn-outline-dark rounded-pill px-3"
+              onClick={() =>
+                exportToCsv(
+                  'spotmystuff_audit_logs.csv',
+                  auditLogs.map((l) => ({ id: l.id, tableName: l.tableName, recordId: l.recordId, action: l.action, createdAt: l.createdAt })),
+                )
+              }
+            >
+              ⬇ Export Audit CSV
+            </button>
+          )}
         </div>
 
         {tab === 'items' ? (
@@ -507,6 +569,66 @@ const AdminDashboard = () => {
                   )) : (
                     <tr>
                       <td colSpan={4} className="text-center text-muted py-4">Trash is empty.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : tab === 'flags' ? (
+          <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="bg-light">
+                  <tr className="text-muted small text-uppercase">
+                    <th className="ps-4">Item</th>
+                    <th>Reason</th>
+                    <th>Flagged By</th>
+                    <th>Status</th>
+                    <th className="text-end pe-4">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {flags.length > 0 ? flags.map((f) => (
+                    <tr key={f.id}>
+                      <td className="ps-4 py-3">
+                        <div className="fw-bold text-dark">{f.itemTitle}</div>
+                        <small className="text-muted">{f.itemType?.toUpperCase()} #{f.itemId}</small>
+                      </td>
+                      <td className="small">{f.reason}</td>
+                      <td className="small text-muted">{f.user?.email}</td>
+                      <td>
+                        <span className={`badge rounded-pill ${
+                          f.status === 'reviewed' ? 'bg-success' : f.status === 'dismissed' ? 'bg-secondary' : 'bg-warning text-dark'
+                        }`}>
+                          {f.status}
+                        </span>
+                      </td>
+                      <td className="text-end pe-4">
+                        {f.status === 'pending' && (
+                          <div className="d-inline-flex gap-2">
+                            <button
+                              className="btn btn-sm btn-outline-danger rounded-pill px-3"
+                              onClick={async () => {
+                                await deleteItem(f.itemId, f.itemType);
+                                await handleFlagAction(f.id, 'reviewed');
+                              }}
+                            >
+                              Move to Trash
+                            </button>
+                            <button
+                              className="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                              onClick={() => handleFlagAction(f.id, 'dismissed')}
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td colSpan={5} className="text-center text-muted py-4">No flagged reports.</td>
                     </tr>
                   )}
                 </tbody>

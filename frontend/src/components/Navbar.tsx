@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
 import API from '../api/axios';
 import UserAvatar from './UserAvatar';
 
 const Navbar = () => {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { showToast } = useToast();
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifs, setShowNotifs] = useState(false);
@@ -28,6 +30,25 @@ const Navbar = () => {
   useEffect(() => {
     fetchNotifications();
   }, [user, location.pathname]);
+
+  // Real-time SSE notification stream
+  useEffect(() => {
+    if (!user || !token) return;
+    const es = new EventSource(
+      `http://localhost:3000/notifications/stream?token=${encodeURIComponent(token)}`,
+    );
+    es.onmessage = (event) => {
+      try {
+        const notif = JSON.parse(event.data);
+        setNotifications((prev) => [notif, ...prev]);
+        setUnreadCount((c) => c + 1);
+        showToast(notif.message, 'info');
+      } catch {
+        // Ignore malformed event
+      }
+    };
+    return () => es.close();
+  }, [user?.id, token]);
 
   const handleNotificationClick = async (n: any) => {
     if (!n.isRead) {

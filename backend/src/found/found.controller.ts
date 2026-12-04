@@ -47,6 +47,11 @@ export class FoundController {
     });
   }
 
+  @Get('check-duplicate')
+  checkDuplicate(@Query('title') title: string) {
+    return this.foundService.checkDuplicate(title || '');
+  }
+
   // ✅ YE ROUTE ADD KIYA HAI: Profile page ke liye
   @Get('user/:userId')
   async findByUser(@Param('userId', ParseIntPipe) userId: number) {

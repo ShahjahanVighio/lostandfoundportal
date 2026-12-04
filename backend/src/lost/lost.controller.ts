@@ -49,6 +49,12 @@ export class LostController {
     });
   }
 
+  // 2b. Check Potential Duplicate Reports (pg_trgm)
+  @Get('check-duplicate')
+  checkDuplicate(@Query('title') title: string) {
+    return this.lostService.checkDuplicate(title || '');
+  }
+
   // 3. Get User Specific Items (Profile Page ke liye zaroori)
   @Get('user/:userId')
   async findByUser(@Param('userId', ParseIntPipe) userId: number) {

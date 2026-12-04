@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import EditItemModal from '../components/EditItemModal';
 import UserAvatar from '../components/UserAvatar';
+import QRCode from 'qrcode';
 
 const ItemDetails = () => {
   const { type, id } = useParams();
@@ -23,6 +24,12 @@ const ItemDetails = () => {
   });
   const [bookmarked, setBookmarked] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [flagOpen, setFlagOpen] = useState(false);
+  const [flagReason, setFlagReason] = useState('Spam or fake post');
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatText, setChatText] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -46,6 +53,10 @@ const ItemDetails = () => {
       if (loadedClaim?.id) {
         const slotRes = await API.get(`/pickup-slots/claim/${loadedClaim.id}`).catch(() => ({ data: null }));
         setPickupSlot(slotRes.data || null);
+        if (loadedClaim.status === 'approved') {
+          const chatRes = await API.get(`/chat/${loadedClaim.id}`).catch(() => ({ data: [] }));
+          setChatMessages(Array.isArray(chatRes.data) ? chatRes.data : []);
+        }
       }
     } catch (err) {
       console.error('Error fetching details', err);
@@ -138,6 +149,39 @@ const ItemDetails = () => {
     }
   };
 
+  const handleOpenQrFlyer = async () => {
+    try {
+      const url = await QRCode.toDataURL(window.location.href, { width: 220, margin: 1 });
+      setQrDataUrl(url);
+      setQrOpen(true);
+    } catch {
+      showToast('Failed to generate QR code', 'danger');
+    }
+  };
+
+  const handleFlagSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await API.post('/flags', { itemType: type, itemId: Number(id), reason: flagReason });
+      setFlagOpen(false);
+      showToast('Report flagged for admin review', 'info');
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Could not flag post', 'danger');
+    }
+  };
+
+  const handleSendChat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myClaim?.id || !chatText.trim()) return;
+    try {
+      const res = await API.post(`/chat/${myClaim.id}`, { text: chatText.trim() });
+      setChatMessages((prev) => [...prev, res.data]);
+      setChatText('');
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Failed to send message', 'danger');
+    }
+  };
+
   if (loading)
     return (
       <div className="d-flex justify-content-center align-items-center min-vh-100">
@@ -166,7 +210,7 @@ const ItemDetails = () => {
           <Link to="/" className="text-decoration-none text-muted small">
             ← Back to Explore
           </Link>
-          <div className="d-flex gap-2">
+          <div className="d-flex gap-2 flex-wrap">
             <button
               type="button"
               onClick={handleToggleBookmark}
@@ -178,10 +222,24 @@ const ItemDetails = () => {
             </button>
             <button
               type="button"
+              onClick={handleOpenQrFlyer}
+              className="btn btn-sm btn-outline-primary rounded-pill px-3"
+            >
+              🖨️ QR Flyer
+            </button>
+            <button
+              type="button"
               onClick={handleCopyLink}
               className="btn btn-sm btn-outline-dark rounded-pill px-3"
             >
               🔗 Copy Link
+            </button>
+            <button
+              type="button"
+              onClick={() => setFlagOpen(true)}
+              className="btn btn-sm btn-outline-danger rounded-pill px-3"
+            >
+              🚩 Flag
             </button>
           </div>
         </nav>
@@ -356,6 +414,34 @@ const ItemDetails = () => {
                             )}
                           </div>
                         )}
+                        {myClaim?.status === 'approved' && (
+                          <div className="mt-3 text-start bg-white p-3 rounded-3 border text-dark">
+                            <div className="small fw-bold mb-2">💬 Private Handover Chat</div>
+                            <div className="mb-2" style={{ maxHeight: '160px', overflowY: 'auto' }}>
+                              {chatMessages.length > 0 ? (
+                                chatMessages.map((m) => (
+                                  <div key={m.id} className="small mb-1">
+                                    <strong>{m.sender?.name || 'User'}:</strong> {m.text}
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="text-muted small">No messages yet. Coordinate pickup here!</div>
+                              )}
+                            </div>
+                            <form onSubmit={handleSendChat} className="d-flex gap-2">
+                              <input
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Message..."
+                                value={chatText}
+                                onChange={(e) => setChatText(e.target.value)}
+                              />
+                              <button type="submit" className="btn btn-primary btn-sm px-3">
+                                Send
+                              </button>
+                            </form>
+                          </div>
+                        )}
                       </div>
                     ) : isOwnerOrAdmin ? (
                       <div className="d-flex gap-2">
@@ -494,6 +580,76 @@ const ItemDetails = () => {
           onClose={() => setEditing(false)}
           onSaved={fetchDetails}
         />
+      )}
+
+      {/* Printable QR Flyer Modal */}
+      {qrOpen && (
+        <div className="modal d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg rounded-4 p-4 text-center">
+              <div className="d-flex justify-content-between align-items-center mb-2 d-print-none">
+                <h6 className="fw-bold mb-0">Printable Spotmystuff Flyer</h6>
+                <button type="button" className="btn-close" onClick={() => setQrOpen(false)}></button>
+              </div>
+              <div className="border border-2 border-dark rounded-4 p-4 bg-white text-dark">
+                <span className={`badge mb-2 px-3 py-2 ${type === 'lost' ? 'bg-danger' : 'bg-success'}`}>
+                  {type?.toUpperCase()} ITEM
+                </span>
+                <h3 className="fw-bold text-capitalize mb-1">{item.title}</h3>
+                <p className="text-muted small mb-3">📍 {item.location}</p>
+                {qrDataUrl && <img src={qrDataUrl} alt="QR Code" className="mb-3" />}
+                <p className="small text-secondary mb-0">
+                  Scan this QR code to view details or contact the reporter on <strong>Spotmystuff</strong>.
+                </p>
+              </div>
+              <div className="mt-3 d-print-none d-flex justify-content-end gap-2">
+                <button className="btn btn-light rounded-pill px-4" onClick={() => setQrOpen(false)}>
+                  Close
+                </button>
+                <button className="btn btn-dark rounded-pill px-4" onClick={() => window.print()}>
+                  Print / Save PDF
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Flag Report Modal */}
+      {flagOpen && (
+        <div className="modal d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg rounded-4">
+              <div className="modal-header border-0 pb-0">
+                <h5 className="modal-title fw-bold">🚩 Flag Post</h5>
+                <button type="button" className="btn-close" onClick={() => setFlagOpen(false)}></button>
+              </div>
+              <form onSubmit={handleFlagSubmit}>
+                <div className="modal-body">
+                  <label className="form-label small fw-bold">Reason</label>
+                  <select
+                    className="form-select"
+                    value={flagReason}
+                    onChange={(e) => setFlagReason(e.target.value)}
+                  >
+                    <option value="Spam or fake post">Spam or fake post</option>
+                    <option value="Duplicate report">Duplicate report</option>
+                    <option value="Inappropriate content">Inappropriate content</option>
+                    <option value="Already resolved">Already resolved</option>
+                  </select>
+                </div>
+                <div className="modal-footer border-0 pt-0">
+                  <button type="button" className="btn btn-light rounded-pill px-4" onClick={() => setFlagOpen(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-danger rounded-pill px-4">
+                    Submit Flag
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

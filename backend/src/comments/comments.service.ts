@@ -5,10 +5,14 @@ import { FoundItem } from 'src/found/found.entity';
 import { LostItem } from 'src/lost/lost.entity';
 import { User, UserRole } from 'src/users/user.entity';
 import { Repository } from 'typeorm';
+import { Subject } from 'rxjs';
+import { filter, map } from 'rxjs/operators';
 import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class CommentsService {
+  private readonly itemUpdates$ = new Subject<{ itemType: string; itemId: number }>();
+
   constructor(
     @InjectRepository(Comment)
     private readonly commentRepository: Repository<Comment>,
@@ -18,6 +22,13 @@ export class CommentsService {
     private readonly foundRepository: Repository<FoundItem>,
     private readonly notificationsService: NotificationsService,
   ) {}
+
+  getStreamForItem(itemType: 'lost' | 'found', itemId: number) {
+    return this.itemUpdates$.asObservable().pipe(
+      filter((e) => e.itemType === itemType && e.itemId === itemId),
+      map(() => ({ data: { updated: true } })),
+    );
+  }
 
   async create(
     createCommentDto: { text: string; itemId: number; itemType: 'lost' | 'found'; parentId?: number },
@@ -57,6 +68,7 @@ export class CommentsService {
     });
 
     const saved = await this.commentRepository.save(comment);
+    this.itemUpdates$.next({ itemType, itemId });
 
     if (parent?.user?.id && parent.user.id !== user.id) {
       await this.notificationsService.createForUser({

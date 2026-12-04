@@ -127,6 +127,19 @@ export class LostService {
     });
   }
 
+  async checkDuplicate(title: string) {
+    const clean = title.trim();
+    if (clean.length < 3) return [];
+    return this.lostRepo
+      .createQueryBuilder('lost')
+      .select(['lost.id', 'lost.title', 'lost.location', 'lost.createdAt'])
+      .where('lost.status = :status', { status: 'lost' })
+      .andWhere('similarity(lost.title, :clean) > 0.45', { clean })
+      .orderBy('similarity(lost.title, :clean)', 'DESC')
+      .limit(3)
+      .getMany();
+  }
+
   async findAll(query: ItemFilterQuery = {}) {
     return queryPaginatedItems(this.lostRepo, 'lost', query);
   }
