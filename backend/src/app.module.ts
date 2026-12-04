@@ -12,6 +12,7 @@ import { loggerMiddleware } from './common/middleware/logger.middleware';
 import { CommentsModule } from './comments/comments.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { BookmarksModule } from './bookmarks/bookmarks.module';
+import { DatabaseModule } from './database/database.module';
 @Module({
   imports: [
     // Config module globally
@@ -42,6 +43,7 @@ import { BookmarksModule } from './bookmarks/bookmarks.module';
     CommentsModule,
     NotificationsModule,
     BookmarksModule,
+    DatabaseModule,
   ],
 })
 export class AppModule implements NestModule {

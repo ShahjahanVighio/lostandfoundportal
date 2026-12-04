@@ -12,18 +12,22 @@ const AdminDashboard = () => {
   const [users, setUsers] = useState<any[]>([]);
   const [claims, setClaims] = useState<any[]>([]);
   const [analytics, setAnalytics] = useState<any>(null);
-  const [tab, setTab] = useState<'items' | 'claims' | 'users' | 'analytics'>('items');
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [trashItems, setTrashItems] = useState<any[]>([]);
+  const [tab, setTab] = useState<'items' | 'claims' | 'users' | 'analytics' | 'audit' | 'trash'>('items');
   const [loading, setLoading] = useState(true);
 
   const fetchAdminData = async () => {
     setLoading(true);
     try {
-      const [lostRes, foundRes, usersRes, claimsRes, analyticsRes] = await Promise.all([
+      const [lostRes, foundRes, usersRes, claimsRes, analyticsRes, auditRes, trashRes] = await Promise.all([
         API.get('/lost?limit=100'),
         API.get('/found?limit=100'),
         API.get('/admin/users'),
         API.get('/admin/claims'),
         API.get('/admin/analytics'),
+        API.get('/admin/audit-logs'),
+        API.get('/admin/trash'),
       ]);
 
       setLostItems(lostRes.data.data || lostRes.data);
@@ -31,6 +35,8 @@ const AdminDashboard = () => {
       setUsers(usersRes.data);
       setClaims(claimsRes.data);
       setAnalytics(analyticsRes.data);
+      setAuditLogs(auditRes.data || []);
+      setTrashItems(trashRes.data || []);
     } catch (err) {
       console.error("Admin data fetch error", err);
     } finally {
@@ -73,6 +79,27 @@ const AdminDashboard = () => {
       fetchAdminData();
     } catch (err: any) {
       showToast(err.response?.data?.message || 'Failed to update user role', 'danger');
+    }
+  };
+
+  const handleRestore = async (type: 'lost' | 'found', id: number) => {
+    try {
+      await API.patch(`/admin/trash/${type}/${id}/restore`);
+      showToast('Item restored from trash', 'success');
+      fetchAdminData();
+    } catch {
+      showToast('Failed to restore item', 'danger');
+    }
+  };
+
+  const handlePurge = async (type: 'lost' | 'found', id: number) => {
+    if (!window.confirm('Permanently delete this item and its uploaded image?')) return;
+    try {
+      await API.delete(`/admin/trash/${type}/${id}/purge`);
+      showToast('Item permanently deleted', 'info');
+      fetchAdminData();
+    } catch {
+      showToast('Failed to purge item', 'danger');
     }
   };
 
@@ -156,6 +183,18 @@ const AdminDashboard = () => {
             onClick={() => setTab('analytics')}
           >
             Analytics
+          </button>
+          <button 
+            className={`btn rounded-pill px-4 fw-bold ${tab === 'audit' ? 'btn-dark' : 'btn-light'}`}
+            onClick={() => setTab('audit')}
+          >
+            Audit Logs
+          </button>
+          <button 
+            className={`btn rounded-pill px-4 fw-bold ${tab === 'trash' ? 'btn-dark' : 'btn-light'}`}
+            onClick={() => setTab('trash')}
+          >
+            Trash ({trashItems.length})
           </button>
         </div>
 
@@ -300,6 +339,129 @@ const AdminDashboard = () => {
                   </div>
                 )) : <p className="text-muted small mb-0">No category data yet.</p>}
               </div>
+            </div>
+            <div className="col-md-6">
+              <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+                <h6 className="text-muted text-uppercase small fw-bold mb-3">🏆 Top Campus Helpers Leaderboard</h6>
+                {analytics?.leaderboard?.length ? analytics.leaderboard.map((h: any) => (
+                  <div key={h.id} className="d-flex justify-content-between align-items-center py-2 border-bottom small">
+                    <div>
+                      <span className="badge bg-warning text-dark me-2">#{h.rank}</span>
+                      <strong>{h.name}</strong>
+                    </div>
+                    <span className="text-muted">
+                      {h.foundCount} found • <strong className="text-success">{h.resolvedCount} resolved</strong>
+                    </span>
+                  </div>
+                )) : <p className="text-muted small mb-0">No helper activity yet.</p>}
+              </div>
+            </div>
+            <div className="col-md-6">
+              <div className="card border-0 shadow-sm rounded-4 p-4 h-100">
+                <h6 className="text-muted text-uppercase small fw-bold mb-3">📈 Monthly Report Trends</h6>
+                {analytics?.monthlyTrends?.length ? analytics.monthlyTrends.map((m: any) => (
+                  <div key={m.label} className="d-flex justify-content-between align-items-center py-2 border-bottom small">
+                    <span className="fw-medium">{m.label}</span>
+                    <span>
+                      <strong>{m.total}</strong> total ({m.resolved} resolved){' '}
+                      <span className={`badge ms-1 ${m.delta >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}`}>
+                        {m.delta >= 0 ? `+${m.delta}` : m.delta}
+                      </span>
+                    </span>
+                  </div>
+                )) : <p className="text-muted small mb-0">No monthly data yet.</p>}
+              </div>
+            </div>
+          </div>
+        ) : tab === 'audit' ? (
+          <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="bg-light">
+                  <tr className="text-muted small text-uppercase">
+                    <th className="ps-4">Time</th>
+                    <th>Table</th>
+                    <th>Action</th>
+                    <th>Record ID</th>
+                    <th>Snapshot Summary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditLogs.length > 0 ? auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="ps-4 small text-muted">{new Date(log.createdAt).toLocaleString()}</td>
+                      <td className="fw-bold small">{log.tableName}</td>
+                      <td>
+                        <span className={`badge rounded-pill ${
+                          log.action === 'INSERT' ? 'bg-success-subtle text-success' :
+                          log.action === 'DELETE' ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-dark'
+                        }`}>
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className="small">#{log.recordId}</td>
+                      <td className="small text-muted" style={{ maxWidth: '340px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {JSON.stringify(log.newData || log.oldData)}
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td colSpan={5} className="text-center text-muted py-4">No audit events recorded yet.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : tab === 'trash' ? (
+          <div className="card border-0 shadow-sm rounded-4 overflow-hidden">
+            <div className="table-responsive">
+              <table className="table table-hover align-middle mb-0">
+                <thead className="bg-light">
+                  <tr className="text-muted small text-uppercase">
+                    <th className="ps-4">Item</th>
+                    <th>Type</th>
+                    <th>Deleted At</th>
+                    <th className="text-end pe-4">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trashItems.length > 0 ? trashItems.map((item) => (
+                    <tr key={`trash-${item.type}-${item.id}`}>
+                      <td className="ps-4 py-3">
+                        <div className="fw-bold text-dark">{item.title}</div>
+                        <small className="text-muted">{item.location}</small>
+                      </td>
+                      <td>
+                        <span className={`badge rounded-pill px-3 py-2 ${item.type === 'lost' ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'}`}>
+                          {item.type.toUpperCase()}
+                        </span>
+                      </td>
+                      <td className="small text-muted">{new Date(item.deletedAt).toLocaleString()}</td>
+                      <td className="text-end pe-4">
+                        <div className="d-inline-flex gap-2">
+                          <button
+                            className="btn btn-sm btn-outline-success rounded-pill px-3"
+                            onClick={() => handleRestore(item.type, item.id)}
+                          >
+                            Restore
+                          </button>
+                          <button
+                            className="btn btn-sm btn-outline-danger rounded-pill px-3"
+                            onClick={() => handlePurge(item.type, item.id)}
+                          >
+                            Delete Forever
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td colSpan={4} className="text-center text-muted py-4">Trash is empty.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         ) : (

@@ -86,25 +86,70 @@ export class CommentsService {
   }
 
   async findByItem(itemType: 'lost' | 'found', itemId: number) {
-    const all = await this.commentRepository.find({
-      where: {
-        itemType: itemType as any,
-        itemId,
-      },
-      relations: ['user', 'parent'],
-      order: { createdAt: 'ASC' },
-    });
+    // Recursive CTE to load hierarchical comment threads with depth
+    const rows: Array<{
+      id: number;
+      text: string;
+      itemId: number;
+      itemType: 'lost' | 'found';
+      parentId: number | null;
+      createdAt: Date;
+      depth: number;
+      userId: number;
+      userName: string;
+      userAvatarUrl: string | null;
+      userRole: string;
+    }> = await this.commentRepository.query(
+      `
+      WITH RECURSIVE comment_tree AS (
+        SELECT
+          c.id, c.text, c."itemId", c."itemType", c."parentId", c."createdAt", c."userId",
+          0 AS depth
+        FROM comments c
+        WHERE c."itemType" = $1 AND c."itemId" = $2 AND c."parentId" IS NULL
 
-    const nodeMap = new Map<number, Comment & { replies: any[] }>();
-    for (const c of all) {
-      nodeMap.set(c.id, { ...c, replies: [] });
+        UNION ALL
+
+        SELECT
+          child.id, child.text, child."itemId", child."itemType", child."parentId", child."createdAt", child."userId",
+          ct.depth + 1 AS depth
+        FROM comments child
+        INNER JOIN comment_tree ct ON child."parentId" = ct.id
+      )
+      SELECT
+        ct.id, ct.text, ct."itemId", ct."itemType", ct."parentId", ct."createdAt", ct.depth,
+        u.id AS "userId", u.name AS "userName", u."avatarUrl" AS "userAvatarUrl", u.role AS "userRole"
+      FROM comment_tree ct
+      LEFT JOIN users u ON u.id = ct."userId"
+      ORDER BY ct.depth ASC, ct."createdAt" ASC
+      `,
+      [itemType, itemId],
+    );
+
+    const nodeMap = new Map<number, any>();
+    for (const r of rows) {
+      nodeMap.set(r.id, {
+        id: r.id,
+        text: r.text,
+        itemId: r.itemId,
+        itemType: r.itemType,
+        createdAt: r.createdAt,
+        depth: r.depth,
+        user: {
+          id: r.userId,
+          name: r.userName,
+          avatarUrl: r.userAvatarUrl,
+          role: r.userRole,
+        },
+        replies: [],
+      });
     }
 
-    const roots: (Comment & { replies: any[] })[] = [];
-    for (const c of all) {
-      const node = nodeMap.get(c.id)!;
-      if (c.parent?.id && nodeMap.has(c.parent.id)) {
-        nodeMap.get(c.parent.id)!.replies.push(node);
+    const roots: any[] = [];
+    for (const r of rows) {
+      const node = nodeMap.get(r.id);
+      if (r.parentId && nodeMap.has(r.parentId)) {
+        nodeMap.get(r.parentId).replies.push(node);
       } else {
         roots.push(node);
       }

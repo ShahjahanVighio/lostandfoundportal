@@ -27,6 +27,32 @@ export class AdminController {
     return this.adminService.getAnalytics();
   }
 
+  @Get('audit-logs')
+  getAuditLogs() {
+    return this.adminService.getAuditLogs();
+  }
+
+  @Get('trash')
+  getTrash() {
+    return this.adminService.getTrash();
+  }
+
+  @Patch('trash/:type/:id/restore')
+  restoreItem(
+    @Param('type') type: 'lost' | 'found',
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.adminService.restoreItem(type, id);
+  }
+
+  @Delete('trash/:type/:id/purge')
+  purgeItem(
+    @Param('type') type: 'lost' | 'found',
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.adminService.purgeItem(type, id);
+  }
+
   @Get('users')
   getAllUsers() {
     return this.adminService.getAllUsers();

@@ -5,8 +5,7 @@ import { FoundItem } from './found.entity';
 import { LostItem } from '../lost/lost.entity';
 import { CreateFoundDto } from './dto/create-found.dto';
 import { User, UserRole } from '../users/user.entity';
-import { isMatch } from '../utils/matcher.util';
-import { ItemFilterQuery, queryPaginatedItems } from '../common/utils/item-query.util';
+import { findFuzzyMatches, ItemFilterQuery, queryPaginatedItems } from '../common/utils/item-query.util';
 import { deleteUploadedFile } from '../common/utils/upload.config';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -78,21 +77,18 @@ export class FoundService {
     if (item.createdBy?.id !== user.id && user.role !== UserRole.ADMIN) {
       throw new ForbiddenException('You can only delete your own reports');
     }
-    await deleteUploadedFile(item.imageUrl);
-    await this.foundRepo.delete(id);
-    return { message: 'Found item deleted' };
+    await this.foundRepo.softDelete(id);
+    return { message: 'Found item moved to trash' };
   }
 
   async findMatches(id: number) {
     const foundItem = await this.findOne(id);
-    const lostItems = await this.lostRepo.find({
-      where: { status: 'lost' },
-      relations: ['createdBy'],
-      order: { createdAt: 'DESC' },
-    });
-    const sourceText = `${foundItem.title} ${foundItem.description}`;
-    return lostItems.filter((item) =>
-      isMatch(sourceText, `${item.title} ${item.description}`),
+    return findFuzzyMatches(
+      this.lostRepo,
+      'lost',
+      foundItem.title,
+      foundItem.description,
+      'lost',
     );
   }
 

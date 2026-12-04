@@ -11,7 +11,8 @@ export interface ItemFilterQuery {
 }
 
 /**
- * Shared paginated and filtered query for LostItem and FoundItem repositories.
+ * Shared paginated and filtered query for LostItem and FoundItem repositories
+ * using PostgreSQL Full-Text Search (tsvector + ts_rank) and Trigram similarity (pg_trgm).
  */
 export async function queryPaginatedItems<T extends ObjectLiteral>(
   repo: Repository<T>,
@@ -24,10 +25,17 @@ export async function queryPaginatedItems<T extends ObjectLiteral>(
   const qb = repo.createQueryBuilder(alias);
   qb.leftJoinAndSelect(`${alias}.createdBy`, 'user');
 
-  if (query.keyword?.trim()) {
+  const kw = query.keyword?.trim();
+  if (kw) {
     qb.andWhere(
-      `(${alias}.title ILIKE :keyword OR ${alias}.description ILIKE :keyword)`,
-      { keyword: `%${query.keyword.trim()}%` },
+      `(
+        to_tsvector('english', coalesce(${alias}.title,'') || ' ' || coalesce(${alias}.description,'') || ' ' || coalesce(${alias}.location,''))
+        @@ websearch_to_tsquery('english', :kw)
+        OR similarity(${alias}.title, :kw) > 0.2
+        OR ${alias}.title ILIKE :likeKw
+        OR ${alias}.description ILIKE :likeKw
+      )`,
+      { kw, likeKw: `%${kw}%` },
     );
   }
 
@@ -53,6 +61,14 @@ export async function queryPaginatedItems<T extends ObjectLiteral>(
 
   if (query.sort === 'oldest') {
     qb.orderBy(`${alias}.createdAt`, 'ASC');
+  } else if (kw) {
+    qb.addSelect(
+      `(ts_rank(to_tsvector('english', coalesce(${alias}.title,'') || ' ' || coalesce(${alias}.description,'')), websearch_to_tsquery('english', :kw)) + similarity(${alias}.title, :kw))`,
+      'relevance_score',
+    );
+    qb.orderBy('relevance_score', 'DESC')
+      .addOrderBy(`${alias}.isUrgent`, 'DESC')
+      .addOrderBy(`${alias}.createdAt`, 'DESC');
   } else {
     qb.orderBy(`${alias}.isUrgent`, 'DESC').addOrderBy(`${alias}.createdAt`, 'DESC');
   }
@@ -64,4 +80,38 @@ export async function queryPaginatedItems<T extends ObjectLiteral>(
     page,
     lastPage: Math.ceil(total / limit),
   };
+}
+
+/**
+ * Finds unresolved matching items in the opposite table using PostgreSQL
+ * Full-Text Search + pg_trgm trigram similarity.
+ */
+export async function findFuzzyMatches<T extends ObjectLiteral>(
+  targetRepo: Repository<T>,
+  alias: string,
+  sourceTitle: string,
+  sourceDescription: string,
+  activeStatus: 'lost' | 'found',
+) {
+  const searchQuery = `${sourceTitle} ${sourceDescription}`.trim();
+  if (!searchQuery) return [];
+
+  return targetRepo
+    .createQueryBuilder(alias)
+    .leftJoinAndSelect(`${alias}.createdBy`, 'user')
+    .where(`${alias}.status = :activeStatus`, { activeStatus })
+    .andWhere(
+      `(
+        to_tsvector('english', coalesce(${alias}.title,'') || ' ' || coalesce(${alias}.description,''))
+        @@ plainto_tsquery('english', :searchQuery)
+        OR similarity(${alias}.title, :sourceTitle) > 0.2
+      )`,
+      { searchQuery, sourceTitle },
+    )
+    .orderBy(
+      `ts_rank(to_tsvector('english', coalesce(${alias}.title,'') || ' ' || coalesce(${alias}.description,'')), plainto_tsquery('english', :searchQuery)) + similarity(${alias}.title, :sourceTitle)`,
+      'DESC',
+    )
+    .limit(5)
+    .getMany();
 }
