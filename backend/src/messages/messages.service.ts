@@ -12,6 +12,7 @@ import { Conversation } from './conversation.entity';
 import { DirectMessage } from './direct-message.entity';
 import { User } from '../users/user.entity';
 import { deleteUploadedFile } from '../common/utils/upload.config';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 @Injectable()
 export class MessagesService {
@@ -30,6 +31,7 @@ export class MessagesService {
     private msgRepo: Repository<DirectMessage>,
     @InjectRepository(User)
     private userRepo: Repository<User>,
+    private realtimeGateway: RealtimeGateway,
   ) {}
 
   getStreamForUser(userId: number) {
@@ -220,10 +222,16 @@ export class MessagesService {
     await this.convRepo.update(conv.id, { lastMessageAt: new Date() });
 
     const otherUserId = conv.user1.id === userId ? conv.user2.id : conv.user1.id;
-    this.stream$.next({
+    const eventPayload = {
       recipientUserId: otherUserId,
       conversationId: conv.id,
+      eventType: 'message' as const,
+      message: full,
+    };
+    this.stream$.next(eventPayload);
+    this.realtimeGateway.emitDirectMessage(otherUserId, {
       eventType: 'message',
+      conversationId: conv.id,
       message: full,
     });
 
@@ -251,6 +259,11 @@ export class MessagesService {
       eventType: 'reaction',
       message: saved,
     });
+    this.realtimeGateway.emitDirectMessage(otherUserId, {
+      eventType: 'reaction',
+      conversationId: conv.id,
+      message: saved,
+    });
     return saved;
   }
 
@@ -273,6 +286,11 @@ export class MessagesService {
       recipientUserId: otherUserId,
       conversationId: conv.id,
       eventType: 'delete',
+      messageId,
+    });
+    this.realtimeGateway.emitDirectMessage(otherUserId, {
+      eventType: 'delete',
+      conversationId: conv.id,
       messageId,
     });
 

@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { useToast } from '../context/ToastContext';
+import { useSocket } from '../context/SocketContext';
 import API from '../api/axios';
 import UserAvatar from './UserAvatar';
 
 const Navbar = () => {
-  const { user, token, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const { showToast } = useToast();
+  const { socket, pushPermission, requestPushPermission } = useSocket();
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
@@ -37,35 +37,29 @@ const Navbar = () => {
     }
   }, [user, location.pathname]);
 
+  // Real-time Socket.IO updates for notifications and direct messages
   useEffect(() => {
-    if (!user || !token) return;
-    const es = new EventSource(
-      `http://localhost:3000/messages/stream?token=${encodeURIComponent(token)}`,
-    );
-    es.onmessage = () => {
-      setUnreadMsgs((c) => c + 1);
-    };
-    return () => es.close();
-  }, [user?.id, token]);
+    if (!user || !socket) return;
 
-  // Real-time SSE notification stream
-  useEffect(() => {
-    if (!user || !token) return;
-    const es = new EventSource(
-      `http://localhost:3000/notifications/stream?token=${encodeURIComponent(token)}`,
-    );
-    es.onmessage = (event) => {
-      try {
-        const notif = JSON.parse(event.data);
-        setNotifications((prev) => [notif, ...prev]);
-        setUnreadCount((c) => c + 1);
-        showToast(notif.message, 'info');
-      } catch {
-        // Ignore malformed event
+    const handleNotif = (notif: any) => {
+      setNotifications((prev) => [notif, ...prev]);
+      setUnreadCount((c) => c + 1);
+    };
+
+    const handleChatEvent = (payload: any) => {
+      if (payload?.eventType === 'message' && payload?.message?.senderId !== user.id) {
+        setUnreadMsgs((c) => c + 1);
       }
     };
-    return () => es.close();
-  }, [user?.id, token]);
+
+    socket.on('notification:new', handleNotif);
+    socket.on('chat:event', handleChatEvent);
+
+    return () => {
+      socket.off('notification:new', handleNotif);
+      socket.off('chat:event', handleChatEvent);
+    };
+  }, [user?.id, socket]);
 
   const handleNotificationClick = async (n: any) => {
     if (!n.isRead) {
@@ -166,6 +160,18 @@ const Navbar = () => {
                     </span>
                   )}
                 </Link>
+
+                {pushPermission === 'default' && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-info rounded-pill px-2 me-2"
+                    style={{ fontSize: '0.72rem' }}
+                    onClick={requestPushPermission}
+                    title="Enable browser push notifications"
+                  >
+                    Enable Push
+                  </button>
+                )}
 
                 {/* Notifications Bell */}
                 <div className="position-relative me-2">

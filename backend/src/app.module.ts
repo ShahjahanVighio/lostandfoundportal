@@ -18,6 +18,7 @@ import { FlagsModule } from './flags/flags.module';
 import { ChatModule } from './chat/chat.module';
 import { WatchlistModule } from './watchlist/watchlist.module';
 import { MessagesModule } from './messages/messages.module';
+import { RealtimeModule } from './realtime/realtime.module';
 @Module({
   imports: [
     // Config module globally
@@ -54,6 +55,7 @@ import { MessagesModule } from './messages/messages.module';
     ChatModule,
     WatchlistModule,
     MessagesModule,
+    RealtimeModule,
   ],
 })
 export class AppModule implements NestModule {

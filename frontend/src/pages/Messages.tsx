@@ -3,13 +3,15 @@ import { Link, useSearchParams } from 'react-router-dom';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useSocket } from '../context/SocketContext';
 import UserAvatar from '../components/UserAvatar';
 
 const REACTION_EMOJIS = ['❤️', '😂', '😮', '👍', '🙏'];
 
 const Messages = () => {
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
+  const { socket } = useSocket();
   const [searchParams, setSearchParams] = useSearchParams();
   const [conversations, setConversations] = useState<any[]>([]);
   const [convSearch, setConvSearch] = useState('');
@@ -77,33 +79,30 @@ const Messages = () => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Real-time SSE updates for messages, reactions, and unsends
+  // Real-time Socket.IO updates for messages, reactions, and unsends
   useEffect(() => {
-    if (!token) return;
-    const es = new EventSource(
-      `http://localhost:3000/messages/stream?token=${encodeURIComponent(token)}`,
-    );
-    es.onmessage = (event) => {
-      try {
-        const payload = JSON.parse(event.data);
-        if (payload.conversationId === activeId) {
-          if (payload.eventType === 'message' && payload.message) {
-            setMessages((prev) => [...prev, payload.message]);
-          } else if (payload.eventType === 'reaction' && payload.message) {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === payload.message.id ? payload.message : m)),
-            );
-          } else if (payload.eventType === 'delete' && payload.messageId) {
-            setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
-          }
+    if (!socket) return;
+    const handleChatEvent = (payload: any) => {
+      if (payload.conversationId === activeId) {
+        if (payload.eventType === 'message' && payload.message) {
+          setMessages((prev) =>
+            prev.some((m) => m.id === payload.message.id) ? prev : [...prev, payload.message],
+          );
+        } else if (payload.eventType === 'reaction' && payload.message) {
+          setMessages((prev) =>
+            prev.map((m) => (m.id === payload.message.id ? payload.message : m)),
+          );
+        } else if (payload.eventType === 'delete' && payload.messageId) {
+          setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
         }
-        fetchConversations();
-      } catch {
-        // Ignore malformed event
       }
+      fetchConversations();
     };
-    return () => es.close();
-  }, [token, activeId]);
+    socket.on('chat:event', handleChatEvent);
+    return () => {
+      socket.off('chat:event', handleChatEvent);
+    };
+  }, [socket, activeId]);
 
   const sendPayload = async (fileToSend?: File | null, overrideText?: string) => {
     if (!activeId) return;

@@ -8,6 +8,7 @@ import { Repository } from 'typeorm';
 import { Subject } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
 import { NotificationsService } from '../notifications/notifications.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 @Injectable()
 export class CommentsService {
@@ -21,6 +22,7 @@ export class CommentsService {
     @InjectRepository(FoundItem)
     private readonly foundRepository: Repository<FoundItem>,
     private readonly notificationsService: NotificationsService,
+    private readonly realtimeGateway: RealtimeGateway,
   ) {}
 
   getStreamForItem(itemType: 'lost' | 'found', itemId: number) {
@@ -69,6 +71,7 @@ export class CommentsService {
 
     const saved = await this.commentRepository.save(comment);
     this.itemUpdates$.next({ itemType, itemId });
+    this.realtimeGateway.emitCommentUpdate(itemType, itemId);
 
     if (parent?.user?.id && parent.user.id !== user.id) {
       await this.notificationsService.createForUser({

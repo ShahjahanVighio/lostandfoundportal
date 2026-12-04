@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Subject } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
 import { Notification, NotificationType } from './notification.entity';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 @Injectable()
 export class NotificationsService {
@@ -12,6 +13,7 @@ export class NotificationsService {
   constructor(
     @InjectRepository(Notification)
     private notificationRepo: Repository<Notification>,
+    private realtimeGateway: RealtimeGateway,
   ) {}
 
   getStreamForUser(userId: number) {
@@ -37,6 +39,7 @@ export class NotificationsService {
     });
     const saved = await this.notificationRepo.save(notification);
     this.stream$.next({ userId: params.userId, notification: saved });
+    this.realtimeGateway.emitNotification(params.userId, saved);
     return saved;
   }
 

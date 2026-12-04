@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useSocket } from '../context/SocketContext';
 import UserAvatar from './UserAvatar';
 
 interface Props {
@@ -202,6 +203,7 @@ const CommentNode = ({
 const Comments = ({ itemId, itemType, itemOwnerId }: Props) => {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const { socket } = useSocket();
   const [comments, setComments] = useState<any[]>([]);
   const [text, setText] = useState('');
   const [replyingToId, setReplyingToId] = useState<number | null>(null);
@@ -219,12 +221,20 @@ const Comments = ({ itemId, itemType, itemOwnerId }: Props) => {
 
   useEffect(() => {
     fetchComments();
-    const es = new EventSource(`http://localhost:3000/comments/stream/${itemType}/${itemId}`);
-    es.onmessage = () => {
-      fetchComments();
-    };
-    return () => es.close();
   }, [itemId, itemType]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const handleCommentUpdate = (payload: { itemType?: string; itemId?: number }) => {
+      if (payload?.itemType === itemType && Number(payload?.itemId) === Number(itemId)) {
+        fetchComments();
+      }
+    };
+    socket.on('comment:update', handleCommentUpdate);
+    return () => {
+      socket.off('comment:update', handleCommentUpdate);
+    };
+  }, [socket, itemId, itemType]);
 
   const postComment = async (e: React.FormEvent) => {
     e.preventDefault();
