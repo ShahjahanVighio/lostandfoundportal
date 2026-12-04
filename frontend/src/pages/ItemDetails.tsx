@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import API from '../api/axios';
 import Comments from '../components/Comments';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +10,7 @@ import QRCode from 'qrcode';
 
 const ItemDetails = () => {
   const { type, id } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
   const [item, setItem] = useState<any>(null);
@@ -194,6 +195,21 @@ const ItemDetails = () => {
       fetchDetails();
     } catch (err: any) {
       showToast(err.response?.data?.message || 'Could not save note', 'danger');
+    }
+  };
+
+  const handleMessageReporter = async () => {
+    if (!item?.createdBy?.id) return;
+    try {
+      const res = await API.post('/messages/start', {
+        recipientId: item.createdBy.id,
+        itemType: type,
+        itemId: Number(id),
+        itemTitle: item.title,
+      });
+      navigate(`/messages?c=${res.data.id}`);
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Could not start chat', 'danger');
     }
   };
 
@@ -392,12 +408,23 @@ const ItemDetails = () => {
                   )}
 
                   {/* Owner Info */}
-                  <div className="d-flex align-items-center border-top pt-4 mt-4 gap-3">
-                    <UserAvatar user={item.createdBy} size={45} fontSize="1.1rem" />
-                    <div>
-                      <p className="mb-0 small text-muted">Reported by</p>
-                      <h6 className="mb-0 fw-bold">{item.createdBy?.name || 'Community Member'}</h6>
+                  <div className="d-flex align-items-center justify-content-between border-top pt-4 mt-4 flex-wrap gap-2">
+                    <div className="d-flex align-items-center gap-3">
+                      <UserAvatar user={item.createdBy} size={45} fontSize="1.1rem" />
+                      <div>
+                        <p className="mb-0 small text-muted">Reported by</p>
+                        <h6 className="mb-0 fw-bold">{item.createdBy?.name || 'Community Member'}</h6>
+                      </div>
                     </div>
+                    {user?.id && item.createdBy?.id && user.id !== item.createdBy.id && (
+                      <button
+                        type="button"
+                        onClick={handleMessageReporter}
+                        className="btn btn-outline-primary btn-sm rounded-pill px-3 fw-bold"
+                      >
+                        💬 Message Reporter
+                      </button>
+                    )}
                   </div>
 
                   {/* Conditional Action / Claim OTP Section */}

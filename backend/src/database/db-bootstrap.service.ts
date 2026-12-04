@@ -43,6 +43,8 @@ export class DbBootstrapService implements OnModuleInit {
       `CREATE INDEX IF NOT EXISTS idx_found_active ON found_item ("createdAt" DESC) WHERE "deletedAt" IS NULL;`,
       // Composite & partial unique indexes
       `CREATE INDEX IF NOT EXISTS idx_comments_item ON comments ("itemType", "itemId", "createdAt");`,
+      `CREATE INDEX IF NOT EXISTS idx_direct_messages_conv ON direct_messages ("conversationId", "createdAt");`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_unique_pair ON conversations (LEAST("user1Id", "user2Id"), GREATEST("user1Id", "user2Id"));`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_bookmarks_unique ON bookmarks ("userId", "itemType", "itemId");`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_flags_unique ON flags ("userId", "itemType", "itemId");`,
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_claims_unique_pending ON claims ("userId", "itemType", "itemId") WHERE status = 'pending';`,
@@ -101,6 +103,10 @@ export class DbBootstrapService implements OnModuleInit {
       {
         name: 'chk_flags_item_type',
         sql: `ALTER TABLE flags ADD CONSTRAINT chk_flags_item_type CHECK ("itemType" IN ('lost', 'found'));`,
+      },
+      {
+        name: 'chk_conversations_distinct_users',
+        sql: `ALTER TABLE conversations ADD CONSTRAINT chk_conversations_distinct_users CHECK ("user1Id" <> "user2Id");`,
       },
     ];
 

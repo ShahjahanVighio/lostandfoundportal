@@ -17,6 +17,7 @@ import { PickupSlotsModule } from './pickup-slots/pickup-slots.module';
 import { FlagsModule } from './flags/flags.module';
 import { ChatModule } from './chat/chat.module';
 import { WatchlistModule } from './watchlist/watchlist.module';
+import { MessagesModule } from './messages/messages.module';
 @Module({
   imports: [
     // Config module globally
@@ -52,6 +53,7 @@ import { WatchlistModule } from './watchlist/watchlist.module';
     FlagsModule,
     ChatModule,
     WatchlistModule,
+    MessagesModule,
   ],
 })
 export class AppModule implements NestModule {

@@ -12,6 +12,7 @@ const Navbar = () => {
   const { showToast } = useToast();
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [showNotifs, setShowNotifs] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -29,7 +30,23 @@ const Navbar = () => {
 
   useEffect(() => {
     fetchNotifications();
+    if (user) {
+      API.get('/messages/unread-count')
+        .then((res) => setUnreadMsgs(res.data?.unreadCount || 0))
+        .catch(() => {});
+    }
   }, [user, location.pathname]);
+
+  useEffect(() => {
+    if (!user || !token) return;
+    const es = new EventSource(
+      `http://localhost:3000/messages/stream?token=${encodeURIComponent(token)}`,
+    );
+    es.onmessage = () => {
+      setUnreadMsgs((c) => c + 1);
+    };
+    return () => es.close();
+  }, [user?.id, token]);
 
   // Real-time SSE notification stream
   useEffect(() => {
@@ -139,6 +156,15 @@ const Navbar = () => {
                 
                 <Link className="nav-link text-light px-3 small opacity-75" to="/profile">
                   My Profile
+                </Link>
+
+                <Link className="nav-link text-light px-3 small position-relative" to="/messages">
+                  💬 Messages
+                  {unreadMsgs > 0 && (
+                    <span className="badge bg-danger rounded-pill ms-1" style={{ fontSize: '0.65rem' }}>
+                      {unreadMsgs}
+                    </span>
+                  )}
                 </Link>
 
                 {/* Notifications Bell */}

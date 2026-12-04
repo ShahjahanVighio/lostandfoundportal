@@ -9,7 +9,8 @@ import PostLost from './pages/PostLost';
 import PostFound from './pages/PostFound';
 import ProtectedRoute from './components/ProtectedRoute'; // Import karein
 // Pehle import kar lein
-import AdminDashboard from './pages/AdminDashboard'; 
+import AdminDashboard from './pages/AdminDashboard';
+import Messages from './pages/Messages';
 
 function App() {
   return (
@@ -22,6 +23,7 @@ function App() {
         {/* Normal Protected Routes */}
         <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+        <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
         <Route path="/post-lost" element={<ProtectedRoute><PostLost /></ProtectedRoute>} />
         <Route path="/post-found" element={<ProtectedRoute><PostFound /></ProtectedRoute>} />
         <Route path="/:type/:id" element={<ProtectedRoute><ItemDetails /></ProtectedRoute>} />
