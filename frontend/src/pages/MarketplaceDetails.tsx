@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { MapPin, MessageCircle, Star, Tag } from 'lucide-react';
 import API from '../api/axios';
 import Comments from '../components/Comments';
 import UserAvatar from '../components/UserAvatar';
@@ -19,12 +20,33 @@ const MarketplaceDetails = () => {
   const [loading, setLoading] = useState(true);
   const [activeImage, setActiveImage] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [sellerRating, setSellerRating] = useState<{ averageRating: number; ratingCount: number }>({
+    averageRating: 0,
+    ratingCount: 0,
+  });
+  const [showOfferModal, setShowOfferModal] = useState(false);
+  const [offerAmount, setOfferAmount] = useState('');
+  const [offerNote, setOfferNote] = useState('');
+  const [sendingOffer, setSendingOffer] = useState(false);
+  const [stars, setStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState('');
+  const [submittingRating, setSubmittingRating] = useState(false);
 
   const fetchItem = async () => {
     setLoading(true);
     try {
       const res = await API.get(`/marketplace/${id}`);
       setItem(res.data);
+      if (res.data?.createdBy?.id) {
+        API.get(`/marketplace/user/${res.data.createdBy.id}/ratings`)
+          .then((r) =>
+            setSellerRating({
+              averageRating: r.data?.averageRating || 0,
+              ratingCount: r.data?.ratingCount || 0,
+            }),
+          )
+          .catch(() => {});
+      }
       const imgs = res.data?.imageUrls?.length
         ? res.data.imageUrls
         : res.data?.imageUrl
@@ -86,6 +108,52 @@ const MarketplaceDetails = () => {
       navigate(`/messages?conversationId=${res.data.id}`);
     } catch (err: any) {
       showToast(err?.response?.data?.message || 'Could not start chat.', 'danger');
+    }
+  };
+
+  const handleSendOffer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!item?.createdBy?.id || !offerAmount.trim()) return;
+    setSendingOffer(true);
+    try {
+      const convRes = await API.post('/messages/start', {
+        recipientId: item.createdBy.id,
+        itemType: 'marketplace',
+        itemId: item.id,
+        itemTitle: item.title,
+      });
+      const convId = convRes.data.id;
+      const form = new FormData();
+      const offerText = `Price Offer for "${item.title}": PKR ${Number(offerAmount).toLocaleString()}${
+        offerNote.trim() ? `\nNote: ${offerNote.trim()}` : ''
+      }`;
+      form.append('text', offerText);
+      await API.post(`/messages/${convId}`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setShowOfferModal(false);
+      showToast('Offer sent in chat!', 'success');
+      navigate(`/messages?c=${convId}`);
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Failed to send offer.', 'danger');
+    } finally {
+      setSendingOffer(false);
+    }
+  };
+
+  const handleSubmitRating = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!item) return;
+    setSubmittingRating(true);
+    try {
+      await API.post(`/marketplace/${item.id}/rate`, { stars, comment: ratingComment });
+      showToast('Thank you for rating!', 'success');
+      setRatingComment('');
+      fetchItem();
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || 'Could not submit rating.', 'danger');
+    } finally {
+      setSubmittingRating(false);
     }
   };
 
@@ -207,33 +275,57 @@ const MarketplaceDetails = () => {
               {item.description}
             </p>
 
-            <div className="small text-muted mb-3">
-              <div>📍 Meetup Location: <strong>{item.location}</strong></div>
-              <div>🕒 Posted: {new Date(item.createdAt).toLocaleString()}</div>
+            <div className="small mb-3" style={{ color: 'var(--fb-text-muted)' }}>
+              <div className="d-flex align-items-center gap-1">
+                <MapPin size={14} /> Meetup Location: <strong>{item.location}</strong>
+              </div>
+              <div>Posted: {new Date(item.createdAt).toLocaleString()}</div>
             </div>
 
-            <div className="d-flex align-items-center justify-content-between p-3 rounded-3 bg-light mb-3">
-              <div className="d-flex align-items-center gap-2">
-                <UserAvatar
-                  user={item.createdBy}
-                  size={36}
-                />
+            <div
+              className="d-flex flex-wrap align-items-center justify-content-between gap-2 p-3 rounded-3 mb-3"
+              style={{ backgroundColor: 'var(--fb-surface-alt)' }}
+            >
+              <Link
+                to={`/user/${item.createdBy?.id}`}
+                className="d-flex align-items-center gap-2 text-decoration-none"
+                style={{ color: 'var(--fb-text)' }}
+              >
+                <UserAvatar user={item.createdBy} size={38} />
                 <div>
                   <div className="fw-semibold small">{item.createdBy?.name || 'Campus User'}</div>
-                  <div className="text-muted" style={{ fontSize: '0.75rem' }}>
-                    {item.listingType === 'sell' ? 'Seller' : 'Buyer'}
+                  <div className="d-flex align-items-center gap-2" style={{ fontSize: '0.75rem', color: 'var(--fb-text-muted)' }}>
+                    <span>{item.listingType === 'sell' ? 'Seller' : 'Buyer'}</span>
+                    {sellerRating.ratingCount > 0 && (
+                      <span className="d-inline-flex align-items-center gap-1 text-warning fw-semibold">
+                        <Star size={12} fill="currentColor" /> {sellerRating.averageRating} ({sellerRating.ratingCount})
+                      </span>
+                    )}
                   </div>
                 </div>
-              </div>
+              </Link>
 
               {!isOwner && user && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm rounded-pill px-3 fw-semibold"
-                  onClick={handleStartChat}
-                >
-                  💬 Chat with {item.listingType === 'sell' ? 'Seller' : 'Buyer'}
-                </button>
+                <div className="d-flex gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
+                    onClick={() => {
+                      setOfferAmount(item.price ? String(item.price) : '');
+                      setShowOfferModal(true);
+                    }}
+                  >
+                    <Tag size={14} /> Make Offer
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1"
+                    style={{ backgroundColor: 'var(--fb-blue)', border: 'none' }}
+                    onClick={handleStartChat}
+                  >
+                    <MessageCircle size={14} /> Chat
+                  </button>
+                </div>
               )}
             </div>
 
@@ -266,6 +358,90 @@ const MarketplaceDetails = () => {
           </div>
         </div>
       </div>
+
+      {/* Trust Rating Card for completed listings */}
+      {!isOwner && user && (item.status === 'sold' || item.status === 'fulfilled') && (
+        <div className="fb-card p-3 mb-4">
+          <h6 className="fw-bold mb-2">Rate this {item.listingType === 'sell' ? 'Seller' : 'Buyer'}</h6>
+          <form onSubmit={handleSubmitRating} className="row g-2 align-items-center">
+            <div className="col-auto d-flex gap-1">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className="btn btn-sm p-1 border-0"
+                  onClick={() => setStars(n)}
+                  style={{ color: n <= stars ? '#f59e0b' : 'var(--fb-text-muted)' }}
+                >
+                  <Star size={20} fill={n <= stars ? 'currentColor' : 'none'} />
+                </button>
+              ))}
+            </div>
+            <div className="col">
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                placeholder="Optional feedback about meetup..."
+                value={ratingComment}
+                onChange={(e) => setRatingComment(e.target.value)}
+              />
+            </div>
+            <div className="col-auto">
+              <button type="submit" className="btn btn-sm btn-primary rounded-pill px-3" disabled={submittingRating}>
+                {submittingRating ? 'Saving...' : 'Submit Rating'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Make Offer Modal */}
+      {showOfferModal && (
+        <div className="ig-confirm-backdrop" onClick={() => setShowOfferModal(false)}>
+          <div className="ig-confirm-dialog p-4 text-start" onClick={(e) => e.stopPropagation()}>
+            <h5 className="fw-bold mb-1">Make an Offer</h5>
+            <p className="small mb-3" style={{ color: 'var(--fb-text-muted)' }}>
+              Send a price offer directly to {item.createdBy?.name} in chat.
+            </p>
+            <form onSubmit={handleSendOffer}>
+              <div className="mb-2">
+                <label className="form-label small fw-semibold">Offer Price (PKR)</label>
+                <input
+                  type="number"
+                  min="0"
+                  className="form-control"
+                  value={offerAmount}
+                  onChange={(e) => setOfferAmount(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">Note (optional)</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="e.g., Can meet at Library at 2pm"
+                  value={offerNote}
+                  onChange={(e) => setOfferNote(e.target.value)}
+                />
+              </div>
+              <div className="d-flex justify-content-end gap-2">
+                <button type="button" className="btn btn-sm btn-light rounded-pill px-3" onClick={() => setShowOfferModal(false)}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-sm btn-primary rounded-pill px-4 fw-semibold"
+                  style={{ backgroundColor: 'var(--fb-blue)', border: 'none' }}
+                  disabled={sendingOffer}
+                >
+                  {sendingOffer ? 'Sending...' : 'Send Offer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Comments & Replies */}
       <Comments itemType="marketplace" itemId={Number(item.id)} />

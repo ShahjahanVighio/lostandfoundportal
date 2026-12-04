@@ -1,8 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
+  ConnectedSocket,
+  MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
@@ -19,8 +22,15 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   server: Server;
 
   private readonly logger = new Logger(RealtimeGateway.name);
+  private readonly onlineUsers = new Map<number, Set<string>>();
 
   constructor(private readonly jwtService: JwtService) {}
+
+  private broadcastPresence() {
+    this.server?.emit('presence:update', {
+      onlineUserIds: Array.from(this.onlineUsers.keys()),
+    });
+  }
 
   handleConnection(client: Socket) {
     const rawToken =
@@ -37,6 +47,13 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
       const userId = Number(payload.sub);
       client.data.userId = userId;
       client.join(`user:${userId}`);
+
+      if (!this.onlineUsers.has(userId)) {
+        this.onlineUsers.set(userId, new Set());
+      }
+      this.onlineUsers.get(userId)!.add(client.id);
+      this.broadcastPresence();
+
       this.logger.debug(`Socket connected for user:${userId}`);
     } catch {
       client.disconnect(true);
@@ -44,9 +61,44 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   }
 
   handleDisconnect(client: Socket) {
-    if (client.data?.userId) {
-      this.logger.debug(`Socket disconnected for user:${client.data.userId}`);
+    const userId = client.data?.userId as number | undefined;
+    if (userId) {
+      const sockets = this.onlineUsers.get(userId);
+      if (sockets) {
+        sockets.delete(client.id);
+        if (sockets.size === 0) {
+          this.onlineUsers.delete(userId);
+        }
+      }
+      this.broadcastPresence();
+      this.logger.debug(`Socket disconnected for user:${userId}`);
     }
+  }
+
+  @SubscribeMessage('chat:typing')
+  handleTyping(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { recipientId?: number; conversationId?: number },
+  ) {
+    const userId = client.data?.userId;
+    if (!userId || !payload?.recipientId || !payload?.conversationId) return;
+    this.server?.to(`user:${Number(payload.recipientId)}`).emit('chat:typing', {
+      userId,
+      conversationId: Number(payload.conversationId),
+    });
+  }
+
+  @SubscribeMessage('chat:stop_typing')
+  handleStopTyping(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: { recipientId?: number; conversationId?: number },
+  ) {
+    const userId = client.data?.userId;
+    if (!userId || !payload?.recipientId || !payload?.conversationId) return;
+    this.server?.to(`user:${Number(payload.recipientId)}`).emit('chat:stop_typing', {
+      userId,
+      conversationId: Number(payload.conversationId),
+    });
   }
 
   emitDirectMessage(recipientUserId: number, payload: any) {

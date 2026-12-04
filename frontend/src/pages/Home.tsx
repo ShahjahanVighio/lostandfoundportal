@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Award,
+  Bookmark,
   CheckCircle2,
   Filter,
   Flame,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { CAMPUS_COORDS, CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 import UserAvatar from '../components/UserAvatar';
 import CampusMap from '../components/CampusMap';
@@ -39,11 +41,14 @@ function timeAgo(dateString?: string): string {
 
 const Home = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [searchParams] = useSearchParams();
 
   const [lostItems, setLostItems] = useState<any[]>([]);
   const [foundItems, setFoundItems] = useState<any[]>([]);
   const [marketPicks, setMarketPicks] = useState<any[]>([]);
+  const [savedKeys, setSavedKeys] = useState<Record<string, boolean>>({});
+  const [storyItem, setStoryItem] = useState<any | null>(null);
   const [displayMode, setDisplayMode] = useState<'list' | 'map'>('list');
   const [showFilters, setShowFilters] = useState(false);
 
@@ -119,7 +124,29 @@ const Home = () => {
     API.get('/marketplace?status=available')
       .then((res) => setMarketPicks(Array.isArray(res.data) ? res.data.slice(0, 3) : []))
       .catch(() => {});
-  }, []);
+    if (user) {
+      API.get('/bookmarks/my')
+        .then((res) => {
+          const map: Record<string, boolean> = {};
+          (Array.isArray(res.data) ? res.data : []).forEach((b: any) => {
+            map[`${b.itemType}-${b.itemId}`] = true;
+          });
+          setSavedKeys(map);
+        })
+        .catch(() => {});
+    }
+  }, [user?.id]);
+
+  const handleToggleSave = async (itemType: 'lost' | 'found', itemId: number) => {
+    try {
+      const res = await API.post('/bookmarks/toggle', { itemType, itemId });
+      const key = `${itemType}-${itemId}`;
+      setSavedKeys((prev) => ({ ...prev, [key]: Boolean(res.data?.bookmarked) }));
+      showToast(res.data?.bookmarked ? 'Saved to bookmarks' : 'Removed from bookmarks', 'info');
+    } catch {
+      showToast('Could not update bookmark', 'danger');
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -272,6 +299,58 @@ const Home = () => {
               </Link>
             </div>
           </div>
+
+          {/* Instagram-Style Urgent Lost Stories Strip */}
+          {lostItems.filter((i) => i.status !== 'resolved').length > 0 && (
+            <div className="fb-card p-3 mb-3">
+              <div className="small fw-bold mb-2" style={{ color: 'var(--fb-text-muted)' }}>
+                Urgent Lost on Campus
+              </div>
+              <div className="d-flex gap-3 overflow-auto pb-1">
+                {lostItems
+                  .filter((i) => i.status !== 'resolved')
+                  .slice(0, 10)
+                  .map((s) => {
+                    const thumb = s.imageUrls?.[0] || s.imageUrl;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setStoryItem(s)}
+                        className="border-0 bg-transparent p-0 text-center flex-shrink-0"
+                        style={{ width: 68 }}
+                      >
+                        <div
+                          className="rounded-circle p-1 mx-auto mb-1"
+                          style={{
+                            width: 60,
+                            height: 60,
+                            background: 'linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888)',
+                          }}
+                        >
+                          <div className="w-100 h-100 rounded-circle overflow-hidden bg-white p-0.5">
+                            {thumb ? (
+                              <img
+                                src={`http://localhost:3000/uploads/${thumb.replace(/^\/?uploads\//, '')}`}
+                                alt={s.title}
+                                className="w-100 h-100 rounded-circle object-fit-cover"
+                              />
+                            ) : (
+                              <div className="w-100 h-100 rounded-circle d-flex align-items-center justify-content-center bg-light text-danger fw-bold small">
+                                {s.title?.slice(0, 2).toUpperCase()}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-truncate" style={{ fontSize: '0.72rem', color: 'var(--fb-text)' }}>
+                          {s.title}
+                        </div>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
 
           {/* Filter Pills & Map Toggle */}
           <div className="fb-card p-2 px-3 mb-3">
@@ -482,12 +561,18 @@ const Home = () => {
                     {/* Post Header */}
                     <div className="p-3 pb-2 d-flex align-items-start justify-content-between gap-2">
                       <div className="d-flex align-items-center gap-2">
-                        <UserAvatar user={item.createdBy} size={40} />
+                        <Link to={`/user/${item.createdBy?.id}`} className="text-decoration-none">
+                          <UserAvatar user={item.createdBy} size={40} />
+                        </Link>
                         <div>
                           <div className="d-flex align-items-center flex-wrap gap-1">
-                            <span className="fw-semibold" style={{ fontSize: '0.94rem' }}>
+                            <Link
+                              to={`/user/${item.createdBy?.id}`}
+                              className="fw-semibold text-decoration-none"
+                              style={{ fontSize: '0.94rem', color: 'var(--fb-text)' }}
+                            >
                               {item.createdBy?.name || 'Campus Member'}
-                            </span>
+                            </Link>
                             <span className="small" style={{ color: 'var(--fb-text-muted)' }}>
                               {isLost ? 'reported a lost item' : 'reported a found item'}
                             </span>
@@ -575,12 +660,26 @@ const Home = () => {
                     >
                       <Link to={`/${item._type}/${item.id}`} className="fb-post-action">
                         <MessageSquare size={17} />
-                        <span>Comment &amp; Details</span>
+                        <span>Comment</span>
                       </Link>
                       <Link to={`/${item._type}/${item.id}`} className="fb-post-action">
                         <Flame size={17} />
-                        <span>{isLost ? 'I Found This' : 'Claim Item'}</span>
+                        <span>{isLost ? 'I Found This' : 'Claim'}</span>
                       </Link>
+                      {user && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSave(item._type, item.id)}
+                          className="fb-post-action"
+                          style={savedKeys[`${item._type}-${item.id}`] ? { color: 'var(--fb-blue)' } : {}}
+                        >
+                          <Bookmark
+                            size={17}
+                            fill={savedKeys[`${item._type}-${item.id}`] ? 'currentColor' : 'none'}
+                          />
+                          <span>{savedKeys[`${item._type}-${item.id}`] ? 'Saved' : 'Save'}</span>
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
@@ -709,6 +808,47 @@ const Home = () => {
           </div>
         </aside>
       </div>
+
+      {/* Story Quick-View Modal */}
+      {storyItem && (
+        <div className="ig-confirm-backdrop" onClick={() => setStoryItem(null)}>
+          <div className="ig-confirm-dialog text-start" style={{ maxWidth: '420px' }} onClick={(e) => e.stopPropagation()}>
+            {(storyItem.imageUrls?.[0] || storyItem.imageUrl) && (
+              <img
+                src={`http://localhost:3000/uploads/${(storyItem.imageUrls?.[0] || storyItem.imageUrl).replace(/^\/?uploads\//, '')}`}
+                alt={storyItem.title}
+                className="w-100 object-fit-cover"
+                style={{ maxHeight: '280px' }}
+              />
+            )}
+            <div className="p-3">
+              <div className="d-flex justify-content-between align-items-start mb-1">
+                <h5 className="fw-bold mb-0">{storyItem.title}</h5>
+                <button type="button" className="btn btn-sm p-0 border-0" onClick={() => setStoryItem(null)}>
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="small mb-2" style={{ color: 'var(--fb-text-muted)' }}>
+                {storyItem.location} • {timeAgo(storyItem.createdAt)}
+              </div>
+              <p className="small mb-3">{storyItem.description}</p>
+              <div className="d-flex gap-2">
+                <Link
+                  to={`/lost/${storyItem.id}`}
+                  className="btn btn-sm btn-primary rounded-pill flex-grow-1 fw-semibold"
+                  style={{ backgroundColor: 'var(--fb-blue)', border: 'none' }}
+                  onClick={() => setStoryItem(null)}
+                >
+                  View Full Post
+                </Link>
+                <button type="button" className="btn btn-sm btn-light rounded-pill px-3" onClick={() => setStoryItem(null)}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

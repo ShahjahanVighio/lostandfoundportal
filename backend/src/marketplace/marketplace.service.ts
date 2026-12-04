@@ -11,6 +11,9 @@ import {
   MarketplaceListingType,
   MarketplaceStatus,
 } from './marketplace.entity';
+import { MarketplaceRating } from './marketplace-rating.entity';
+import { LostItem } from '../lost/lost.entity';
+import { FoundItem } from '../found/found.entity';
 import { User, UserRole } from '../users/user.entity';
 
 @Injectable()
@@ -18,6 +21,14 @@ export class MarketplaceService {
   constructor(
     @InjectRepository(MarketplaceItem)
     private readonly repo: Repository<MarketplaceItem>,
+    @InjectRepository(MarketplaceRating)
+    private readonly ratingRepo: Repository<MarketplaceRating>,
+    @InjectRepository(LostItem)
+    private readonly lostRepo: Repository<LostItem>,
+    @InjectRepository(FoundItem)
+    private readonly foundRepo: Repository<FoundItem>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
   ) {}
 
   async create(
@@ -145,5 +156,114 @@ export class MarketplaceService {
     }
     await this.repo.remove(item);
     return { deleted: true, id };
+  }
+
+  async rateListing(
+    listingId: number,
+    rater: User,
+    body: { stars: number; comment?: string },
+  ) {
+    const stars = Math.round(Number(body.stars));
+    if (Number.isNaN(stars) || stars < 1 || stars > 5) {
+      throw new BadRequestException('Rating stars must be between 1 and 5');
+    }
+    const listing = await this.findOne(listingId);
+    if (!listing.createdBy?.id) {
+      throw new NotFoundException('Listing owner not found');
+    }
+    if (listing.createdBy.id === rater.id) {
+      throw new BadRequestException('You cannot rate your own listing');
+    }
+
+    let rating = await this.ratingRepo.findOne({
+      where: { listing: { id: listing.id }, rater: { id: rater.id } },
+    });
+    if (rating) {
+      rating.stars = stars;
+      rating.comment = body.comment?.trim() || null;
+    } else {
+      rating = this.ratingRepo.create({
+        listing,
+        targetUser: listing.createdBy,
+        rater,
+        stars,
+        comment: body.comment?.trim() || null,
+      });
+    }
+    return this.ratingRepo.save(rating);
+  }
+
+  async getUserRatings(userId: number) {
+    const ratings = await this.ratingRepo.find({
+      where: { targetUser: { id: userId } },
+      order: { createdAt: 'DESC' },
+    });
+    const ratingCount = ratings.length;
+    const averageRating =
+      ratingCount > 0
+        ? Number(
+            (
+              ratings.reduce((acc, r) => acc + r.stars, 0) / ratingCount
+            ).toFixed(1),
+          )
+        : 0;
+    return { averageRating, ratingCount, ratings };
+  }
+
+  async getPublicProfile(userId: number) {
+    const target = await this.userRepo.findOne({ where: { id: userId } });
+    if (!target) throw new NotFoundException('User not found');
+
+    const [lostItems, foundItems, marketplaceItems, ratingInfo] =
+      await Promise.all([
+        this.lostRepo.find({
+          where: { createdBy: { id: userId } },
+          order: { createdAt: 'DESC' },
+        }),
+        this.foundRepo.find({
+          where: { createdBy: { id: userId } },
+          order: { createdAt: 'DESC' },
+        }),
+        this.repo.find({
+          where: { createdBy: { id: userId } },
+          order: { createdAt: 'DESC' },
+        }),
+        this.getUserRatings(userId),
+      ]);
+
+    const resolvedCount =
+      lostItems.filter((i) => i.status === 'resolved').length +
+      foundItems.filter((i) => i.status === 'resolved').length;
+
+    const badges: string[] = [];
+    if (foundItems.length >= 1) badges.push('Campus Helper');
+    if (resolvedCount >= 3) badges.push('Top Recoverer');
+    if (marketplaceItems.length >= 1) badges.push('Marketplace Member');
+    if (ratingInfo.averageRating >= 4.5 && ratingInfo.ratingCount >= 2) {
+      badges.push('Trusted Trader');
+    }
+
+    return {
+      user: {
+        id: target.id,
+        name: target.name,
+        bio: target.bio || null,
+        avatarUrl: target.avatarUrl || null,
+        createdAt: target.createdAt,
+      },
+      badges,
+      stats: {
+        lostCount: lostItems.length,
+        foundCount: foundItems.length,
+        resolvedCount,
+        marketplaceCount: marketplaceItems.length,
+        averageRating: ratingInfo.averageRating,
+        ratingCount: ratingInfo.ratingCount,
+      },
+      lostItems,
+      foundItems,
+      marketplaceItems,
+      ratings: ratingInfo.ratings,
+    };
   }
 }

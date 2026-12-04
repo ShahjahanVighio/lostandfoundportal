@@ -6,6 +6,8 @@ import { useToast } from './ToastContext';
 interface SocketContextType {
   socket: Socket | null;
   connected: boolean;
+  onlineUserIds: number[];
+  isUserOnline: (userId?: number) => boolean;
   pushPermission: NotificationPermission;
   requestPushPermission: () => Promise<NotificationPermission>;
 }
@@ -17,6 +19,7 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const { showToast } = useToast();
   const [socket, setSocket] = useState<Socket | null>(null);
   const [connected, setConnected] = useState(false);
+  const [onlineUserIds, setOnlineUserIds] = useState<number[]>([]);
   const [pushPermission, setPushPermission] = useState<NotificationPermission>(() =>
     typeof window !== 'undefined' && 'Notification' in window
       ? Notification.permission
@@ -102,7 +105,15 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
 
     s.on('connect', () => setConnected(true));
-    s.on('disconnect', () => setConnected(false));
+    s.on('disconnect', () => {
+      setConnected(false);
+      setOnlineUserIds([]);
+    });
+    s.on('presence:update', (payload: { onlineUserIds?: number[] }) => {
+      if (Array.isArray(payload?.onlineUserIds)) {
+        setOnlineUserIds(payload.onlineUserIds);
+      }
+    });
 
     s.on('notification:new', (notif: { message?: string; link?: string }) => {
       if (!notif?.message) return;
@@ -155,8 +166,12 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [user?.id, token]);
 
+  const isUserOnline = (userId?: number) => Boolean(userId && onlineUserIds.includes(userId));
+
   return (
-    <SocketContext.Provider value={{ socket, connected, pushPermission, requestPushPermission }}>
+    <SocketContext.Provider
+      value={{ socket, connected, onlineUserIds, isUserOnline, pushPermission, requestPushPermission }}
+    >
       {children}
     </SocketContext.Provider>
   );

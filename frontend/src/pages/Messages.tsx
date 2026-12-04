@@ -28,7 +28,7 @@ const REACTION_EMOJIS = ['❤️', '😂', '😮', '👍', '🙏'];
 const Messages = () => {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const { socket } = useSocket();
+  const { socket, isUserOnline } = useSocket();
   const confirm = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
   const [conversations, setConversations] = useState<any[]>([]);
@@ -39,6 +39,8 @@ const Messages = () => {
   });
   const [messages, setMessages] = useState<any[]>([]);
   const [text, setText] = useState('');
+  const [typingConvIds, setTypingConvIds] = useState<Record<number, boolean>>({});
+  const typingTimeoutRef = useRef<number | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [replyTo, setReplyTo] = useState<any | null>(null);
   const [openReactId, setOpenReactId] = useState<number | null>(null);
@@ -117,11 +119,23 @@ const Messages = () => {
       }
       fetchConversations();
     };
+    const handleTyping = (payload: { userId?: number; conversationId?: number }) => {
+      if (!payload?.conversationId || payload.userId === user?.id) return;
+      setTypingConvIds((prev) => ({ ...prev, [payload.conversationId!]: true }));
+    };
+    const handleStopTyping = (payload: { userId?: number; conversationId?: number }) => {
+      if (!payload?.conversationId) return;
+      setTypingConvIds((prev) => ({ ...prev, [payload.conversationId!]: false }));
+    };
     socket.on('chat:event', handleChatEvent);
+    socket.on('chat:typing', handleTyping);
+    socket.on('chat:stop_typing', handleStopTyping);
     return () => {
       socket.off('chat:event', handleChatEvent);
+      socket.off('chat:typing', handleTyping);
+      socket.off('chat:stop_typing', handleStopTyping);
     };
-  }, [socket, activeId]);
+  }, [socket, activeId, user?.id]);
 
   const sendPayload = async (fileToSend?: File | null, overrideText?: string) => {
     if (!activeId) return;
@@ -323,7 +337,16 @@ const Messages = () => {
                       transition: 'background-color 0.12s ease',
                     }}
                   >
-                    <UserAvatar user={c.otherUser} size={52} />
+                    <div className="position-relative flex-shrink-0">
+                      <UserAvatar user={c.otherUser} size={52} />
+                      {isUserOnline(c.otherUser?.id) && (
+                        <span
+                          className="position-absolute bottom-0 end-0 rounded-circle border border-2 border-white"
+                          style={{ width: 13, height: 13, backgroundColor: '#31a24c' }}
+                          title="Online"
+                        />
+                      )}
+                    </div>
                     <div className="flex-grow-1 min-w-0">
                       <div className="d-flex justify-content-between align-items-center">
                         <span
@@ -395,15 +418,33 @@ const Messages = () => {
                   >
                     <ArrowLeft size={18} />
                   </button>
-                  <UserAvatar user={activeConv.otherUser} size={40} />
-                  <div className="min-w-0">
-                    <div className="fw-bold text-truncate" style={{ fontSize: '0.96rem' }}>
-                      {activeConv.otherUser?.name}
+                  <Link
+                    to={`/user/${activeConv.otherUser?.id}`}
+                    className="d-flex align-items-center gap-3 text-decoration-none min-w-0"
+                    style={{ color: 'var(--fb-text)' }}
+                  >
+                    <div className="position-relative flex-shrink-0">
+                      <UserAvatar user={activeConv.otherUser} size={40} />
+                      {isUserOnline(activeConv.otherUser?.id) && (
+                        <span
+                          className="position-absolute bottom-0 end-0 rounded-circle border border-2 border-white"
+                          style={{ width: 11, height: 11, backgroundColor: '#31a24c' }}
+                        />
+                      )}
                     </div>
-                    <div className="small text-truncate" style={{ color: 'var(--fb-text-muted)', fontSize: '0.78rem' }}>
-                      {activeConv.itemTitle || activeConv.otherUser?.email}
+                    <div className="min-w-0">
+                      <div className="fw-bold text-truncate" style={{ fontSize: '0.96rem' }}>
+                        {activeConv.otherUser?.name}
+                      </div>
+                      <div className="small text-truncate" style={{ color: typingConvIds[activeConv.id] ? 'var(--fb-blue)' : 'var(--fb-text-muted)', fontSize: '0.78rem' }}>
+                        {typingConvIds[activeConv.id]
+                          ? 'Typing...'
+                          : isUserOnline(activeConv.otherUser?.id)
+                            ? 'Active now'
+                            : activeConv.itemTitle || activeConv.otherUser?.email}
+                      </div>
                     </div>
-                  </div>
+                  </Link>
                 </div>
 
                 {activeConv.itemType && activeConv.itemId && (
@@ -689,7 +730,22 @@ const Messages = () => {
                       style={{ color: 'var(--fb-text)', fontSize: '0.93rem' }}
                       placeholder="Message..."
                       value={text}
-                      onChange={(e) => setText(e.target.value)}
+                      onChange={(e) => {
+                        setText(e.target.value);
+                        if (socket && activeConv?.otherUser?.id && activeId) {
+                          socket.emit('chat:typing', {
+                            recipientId: activeConv.otherUser.id,
+                            conversationId: activeId,
+                          });
+                          if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+                          typingTimeoutRef.current = window.setTimeout(() => {
+                            socket.emit('chat:stop_typing', {
+                              recipientId: activeConv.otherUser.id,
+                              conversationId: activeId,
+                            });
+                          }, 1500);
+                        }
+                      }}
                     />
 
                     <button

@@ -79,9 +79,29 @@ export class MarketplaceController {
     return this.marketplaceService.findByUser(req.user.id);
   }
 
+  @Get('user/:userId/ratings')
+  getUserRatings(@Param('userId', ParseIntPipe) userId: number) {
+    return this.marketplaceService.getUserRatings(userId);
+  }
+
+  @Get('user/:userId/public')
+  getPublicProfile(@Param('userId', ParseIntPipe) userId: number) {
+    return this.marketplaceService.getPublicProfile(userId);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.marketplaceService.findOne(id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':id/rate')
+  rateListing(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { stars: number; comment?: string },
+    @Req() req,
+  ) {
+    return this.marketplaceService.rateListing(id, req.user, body);
   }
 
   @UseGuards(JwtAuthGuard)
