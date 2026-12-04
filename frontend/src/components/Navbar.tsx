@@ -52,14 +52,14 @@ const Navbar = () => {
          }}>
       <div className="container py-1">
         {/* Brand Logo */}
-        <Link className="navbar-brand fw-bolder fs-4" to="/" 
+        <Link className="navbar-brand fw-bolder fs-4 d-flex align-items-center gap-1" to="/" 
               style={{ 
                 background: 'linear-gradient(to right, #ffffff, #00d4ff)',
                 WebkitBackgroundClip: 'text',
                 WebkitTextFillColor: 'transparent',
-                letterSpacing: '-1px'
+                letterSpacing: '-0.8px'
               }}>
-          Lost<span style={{ color: '#00d4ff', WebkitTextFillColor: '#00d4ff' }}>&</span>Found
+          Spot<span style={{ color: '#00d4ff', WebkitTextFillColor: '#00d4ff' }}>my</span>stuff
         </Link>
         
         <button className="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
