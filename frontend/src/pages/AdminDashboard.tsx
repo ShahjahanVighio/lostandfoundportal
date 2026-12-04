@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 import UserAvatar from '../components/UserAvatar';
 import { exportToCsv } from '../utils/csvExport';
 import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
@@ -9,6 +10,7 @@ import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 const AdminDashboard = () => {
   const { user: currentUser } = useAuth();
   const { showToast } = useToast();
+  const confirm = useConfirm();
   const [lostItems, setLostItems] = useState<any[]>([]);
   const [foundItems, setFoundItems] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -64,7 +66,13 @@ const AdminDashboard = () => {
   }, []);
 
   const deleteItem = async (id: number, type: 'lost' | 'found') => {
-    if (window.confirm("🚨 Are you sure? This action cannot be undone.")) {
+    const ok = await confirm({
+      title: 'Delete item?',
+      message: 'This action will move the item to trash or remove it.',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (ok) {
       try {
         await API.delete(`/admin/${type}/${id}`);
         showToast('Item deleted', 'info');
@@ -87,7 +95,13 @@ const AdminDashboard = () => {
 
   const handleToggleRole = async (targetUser: any) => {
     const nextRole = targetUser.role === 'admin' ? 'user' : 'admin';
-    if (!window.confirm(`Change ${targetUser.name}'s role to ${nextRole.toUpperCase()}?`)) return;
+    const ok = await confirm({
+      title: `Change user role to ${nextRole.toUpperCase()}?`,
+      message: `${targetUser.name} will be granted ${nextRole} permissions.`,
+      confirmText: 'Change Role',
+      variant: 'primary',
+    });
+    if (!ok) return;
     try {
       await API.patch(`/admin/users/${targetUser.id}/role`, { role: nextRole });
       showToast(`Updated ${targetUser.name} to ${nextRole}`, 'success');
@@ -108,7 +122,13 @@ const AdminDashboard = () => {
   };
 
   const handlePurge = async (type: 'lost' | 'found', id: number) => {
-    if (!window.confirm('Permanently delete this item and its uploaded image?')) return;
+    const ok = await confirm({
+      title: 'Permanently delete item?',
+      message: 'This item and its uploaded images will be permanently erased.',
+      confirmText: 'Delete Forever',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await API.delete(`/admin/trash/${type}/${id}/purge`);
       showToast('Item permanently deleted', 'info');

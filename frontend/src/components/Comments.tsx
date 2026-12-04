@@ -3,6 +3,7 @@ import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useSocket } from '../context/SocketContext';
+import { useConfirm } from '../context/ConfirmContext';
 import UserAvatar from './UserAvatar';
 
 interface Props {
@@ -204,6 +205,7 @@ const Comments = ({ itemId, itemType, itemOwnerId }: Props) => {
   const { user } = useAuth();
   const { showToast } = useToast();
   const { socket } = useSocket();
+  const confirm = useConfirm();
   const [comments, setComments] = useState<any[]>([]);
   const [text, setText] = useState('');
   const [replyingToId, setReplyingToId] = useState<number | null>(null);
@@ -275,7 +277,13 @@ const Comments = ({ itemId, itemType, itemOwnerId }: Props) => {
   };
 
   const handleDelete = async (commentId: number) => {
-    if (!window.confirm('Delete this comment?')) return;
+    const ok = await confirm({
+      title: 'Delete comment?',
+      message: 'This comment and any replies will be permanently removed.',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await API.delete(`/comments/${commentId}`);
       showToast('Comment deleted', 'info');

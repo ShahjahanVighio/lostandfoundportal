@@ -5,6 +5,7 @@ import Comments from '../components/Comments';
 import UserAvatar from '../components/UserAvatar';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 import type { MarketplaceListing } from './Marketplace';
 
 const MarketplaceDetails = () => {
@@ -12,6 +13,7 @@ const MarketplaceDetails = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
+  const confirm = useConfirm();
 
   const [item, setItem] = useState<MarketplaceListing | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,7 +57,14 @@ const MarketplaceDetails = () => {
   };
 
   const handleDelete = async () => {
-    if (!item || !window.confirm('Delete this marketplace listing?')) return;
+    if (!item) return;
+    const ok = await confirm({
+      title: 'Delete listing?',
+      message: 'This marketplace listing will be permanently removed.',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await API.delete(`/marketplace/${item.id}`);
       showToast('Listing deleted.', 'info');

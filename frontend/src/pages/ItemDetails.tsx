@@ -4,6 +4,7 @@ import API from '../api/axios';
 import Comments from '../components/Comments';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 import EditItemModal from '../components/EditItemModal';
 import UserAvatar from '../components/UserAvatar';
 import QRCode from 'qrcode';
@@ -13,6 +14,7 @@ const ItemDetails = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
+  const confirm = useConfirm();
   const [item, setItem] = useState<any>(null);
   const [myClaim, setMyClaim] = useState<any>(null);
   const [matches, setMatches] = useState<any[]>([]);
@@ -77,7 +79,13 @@ const ItemDetails = () => {
 
   const handleStatusUpdate = async () => {
     const actionText = type === 'lost' ? 'found' : 'claimed';
-    if (!window.confirm(`Are you sure you want to mark this item as ${actionText}?`)) return;
+    const ok = await confirm({
+      title: `Mark item as ${actionText}?`,
+      message: `Are you sure you want to mark this item as ${actionText}?`,
+      confirmText: `Mark as ${actionText}`,
+      variant: 'primary',
+    });
+    if (!ok) return;
 
     try {
       setSubmitting(true);

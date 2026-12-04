@@ -16,6 +16,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useSocket } from '../context/SocketContext';
+import { useConfirm } from '../context/ConfirmContext';
 import API from '../api/axios';
 import UserAvatar from './UserAvatar';
 
@@ -23,6 +24,7 @@ const Navbar = () => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { socket, pushPermission, requestPushPermission } = useSocket();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const location = useLocation();
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -114,7 +116,7 @@ const Navbar = () => {
             style={{ color: 'var(--fb-text)', letterSpacing: '-0.4px' }}
           >
             <img src="/logo.svg" alt="SpotMyStuff" width={34} height={34} className="rounded-circle" />
-            <span className="d-none d-sm-inline fs-5">SpotMyStuff</span>
+            <span className="d-none d-sm-inline ig-brand-font">SpotMyStuff</span>
           </Link>
 
           {user && (
@@ -334,7 +336,15 @@ const Navbar = () => {
 
               <button
                 type="button"
-                onClick={logout}
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: 'Log out of SpotMyStuff?',
+                    message: 'You can log back in anytime with your university account.',
+                    confirmText: 'Log out',
+                    variant: 'danger',
+                  });
+                  if (ok) logout();
+                }}
                 className="fb-icon-circle d-none d-sm-inline-flex"
                 title="Log out"
               >

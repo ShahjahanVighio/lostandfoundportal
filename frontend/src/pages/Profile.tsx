@@ -13,6 +13,7 @@ import {
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useConfirm } from '../context/ConfirmContext';
 import EditItemModal from '../components/EditItemModal';
 import UserAvatar from '../components/UserAvatar';
 import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
@@ -20,6 +21,7 @@ import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 const Profile = () => {
   const { user, updateUser } = useAuth();
   const { showToast } = useToast();
+  const confirm = useConfirm();
   const [myLost, setMyLost] = useState<any[]>([]);
   const [myFound, setMyFound] = useState<any[]>([]);
   const [myMarketplace, setMyMarketplace] = useState<any[]>([]);
@@ -144,7 +146,13 @@ const Profile = () => {
   };
 
   const deleteItem = async (type: 'lost' | 'found', id: number) => {
-    if (window.confirm('Are you sure you want to remove this report?')) {
+    const ok = await confirm({
+      title: 'Delete report?',
+      message: 'Are you sure you want to remove this report? This action cannot be undone.',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (ok) {
       try {
         await API.delete(`/${type}/${id}`);
         showToast('Report deleted', 'info');
