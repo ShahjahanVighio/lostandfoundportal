@@ -39,6 +39,12 @@ export class LostItem {
   @Column({ type: 'double precision', nullable: true })
   lng: number | null;
 
+  @Column({ nullable: true })
+  rewardNote: string;
+
+  @Column({ nullable: true })
+  thankYouNote: string;
+
   @Column({
     type: 'tsvector',
     generatedType: 'STORED',

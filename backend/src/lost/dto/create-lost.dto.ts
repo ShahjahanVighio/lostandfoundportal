@@ -26,4 +26,8 @@ export class CreateLostDto {
 
   @IsOptional()
   lng?: number | string;
+
+  @IsOptional()
+  @IsString()
+  rewardNote?: string;
 }

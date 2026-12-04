@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import UserAvatar from '../components/UserAvatar';
 import { exportToCsv } from '../utils/csvExport';
+import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 
 const AdminDashboard = () => {
   const { user: currentUser } = useAuth();
@@ -19,6 +20,13 @@ const AdminDashboard = () => {
   const [etlData, setEtlData] = useState<any>(null);
   const [explainData, setExplainData] = useState<any>(null);
   const [viewsData, setViewsData] = useState<any>(null);
+  const [deskOpen, setDeskOpen] = useState(false);
+  const [deskForm, setDeskForm] = useState({
+    title: '',
+    description: '',
+    location: 'Main Gate',
+    category: 'Other',
+  });
   const [tab, setTab] = useState<'items' | 'claims' | 'users' | 'analytics' | 'audit' | 'trash' | 'flags' | 'adbms'>('items');
   const [loading, setLoading] = useState(true);
 
@@ -160,6 +168,19 @@ const AdminDashboard = () => {
     }
   };
 
+  const handleDeskIntake = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await API.post('/admin/desk-intake', deskForm);
+      showToast(`Logged walk-in item with tag ${res.data.deskTagCode}`, 'success');
+      setDeskOpen(false);
+      setDeskForm({ title: '', description: '', location: 'Main Gate', category: 'Other' });
+      fetchAdminData();
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Failed to log desk intake', 'danger');
+    }
+  };
+
   const getItemTitle = (itemType: string, itemId: number) => {
     const list = itemType === 'lost' ? lostItems : foundItems;
     return list.find((i) => i.id === itemId)?.title || `#${itemId}`;
@@ -269,8 +290,15 @@ const AdminDashboard = () => {
 
         <div className="d-flex justify-content-end mb-3 gap-2">
           {tab === 'items' && (
-            <button
-              className="btn btn-sm btn-outline-dark rounded-pill px-3"
+            <>
+              <button
+                className="btn btn-sm btn-dark rounded-pill px-3"
+                onClick={() => setDeskOpen(true)}
+              >
+                🏷️ Log Walk-In Desk Item
+              </button>
+              <button
+                className="btn btn-sm btn-outline-dark rounded-pill px-3"
               onClick={() =>
                 exportToCsv('spotmystuff_items.csv', [
                   ...lostItems.map((i) => ({ type: 'lost', id: i.id, title: i.title, category: i.category, location: i.location, status: i.status, createdAt: i.createdAt })),
@@ -279,7 +307,8 @@ const AdminDashboard = () => {
               }
             >
               ⬇ Export Items CSV
-            </button>
+              </button>
+            </>
           )}
           {tab === 'claims' && (
             <button
@@ -756,6 +785,77 @@ const AdminDashboard = () => {
           </div>
         )}
       </div>
+
+      {deskOpen && (
+        <div className="modal d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content border-0 shadow-lg rounded-4">
+              <div className="modal-header border-0 pb-0">
+                <h5 className="modal-title fw-bold">🏷️ Walk-In Desk Intake</h5>
+                <button type="button" className="btn-close" onClick={() => setDeskOpen(false)}></button>
+              </div>
+              <form onSubmit={handleDeskIntake}>
+                <div className="modal-body">
+                  <div className="mb-2">
+                    <label className="form-label small fw-bold">Item Title</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={deskForm.title}
+                      onChange={(e) => setDeskForm({ ...deskForm, title: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="row g-2 mb-2">
+                    <div className="col-6">
+                      <label className="form-label small fw-bold">Category</label>
+                      <select
+                        className="form-select"
+                        value={deskForm.category}
+                        onChange={(e) => setDeskForm({ ...deskForm, category: e.target.value })}
+                      >
+                        {ITEM_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label small fw-bold">Drop-off Location</label>
+                      <select
+                        className="form-select"
+                        value={deskForm.location}
+                        onChange={(e) => setDeskForm({ ...deskForm, location: e.target.value })}
+                      >
+                        {CAMPUS_LOCATIONS.map((l) => (
+                          <option key={l} value={l}>{l}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="form-label small fw-bold">Description</label>
+                    <textarea
+                      className="form-control"
+                      rows={3}
+                      value={deskForm.description}
+                      onChange={(e) => setDeskForm({ ...deskForm, description: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="modal-footer border-0 pt-0">
+                  <button type="button" className="btn btn-light rounded-pill px-4" onClick={() => setDeskOpen(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-dark rounded-pill px-4">
+                    Generate Desk Tag &amp; Save
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

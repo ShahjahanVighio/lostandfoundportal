@@ -1,8 +1,8 @@
-import { Controller, Post, Body, Get, UseGuards, Req, UseInterceptors, UploadedFile, Param, Patch, Delete, Query, ParseIntPipe } from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, Req, UseInterceptors, UploadedFile, UploadedFiles, Param, Patch, Delete, Query, ParseIntPipe } from '@nestjs/common';
 import { FoundService } from './found.service';
 import { CreateFoundDto } from './dto/create-found.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor, FileInterceptor } from '@nestjs/platform-express';
 import { imageUploadOptions } from '../common/utils/upload.config';
 
 @Controller('found')
@@ -11,13 +11,23 @@ export class FoundController {
 
   @UseGuards(JwtAuthGuard)
   @Post()
-  @UseInterceptors(FileInterceptor('image', imageUploadOptions))
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'image', maxCount: 1 },
+        { name: 'images', maxCount: 4 },
+      ],
+      imageUploadOptions,
+    ),
+  )
   create(
     @Body() dto: CreateFoundDto,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFiles()
+    files: { image?: Express.Multer.File[]; images?: Express.Multer.File[] },
     @Req() req,
   ) {
-    return this.foundService.create(dto, req.user, file);
+    const allFiles = [...(files?.image || []), ...(files?.images || [])];
+    return this.foundService.create(dto, req.user, allFiles);
   }
 
   @Get()
@@ -50,6 +60,11 @@ export class FoundController {
   @Get('check-duplicate')
   checkDuplicate(@Query('title') title: string) {
     return this.foundService.checkDuplicate(title || '');
+  }
+
+  @Get('leaderboard')
+  getLeaderboard() {
+    return this.foundService.getLeaderboard();
   }
 
   // ✅ YE ROUTE ADD KIYA HAI: Profile page ke liye
@@ -89,6 +104,12 @@ export class FoundController {
   @Patch(':id/status')
   updateStatus(@Param('id', ParseIntPipe) id: number, @Body('status') status: string) {
     return this.foundService.updateStatus(id, status);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch(':id/thank-you')
+  addThankYou(@Param('id', ParseIntPipe) id: number, @Body('note') note: string) {
+    return this.foundService.addThankYouNote(id, note);
   }
 
   @UseGuards(JwtAuthGuard)

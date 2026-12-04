@@ -1,24 +1,34 @@
-import { Controller, Post, Body, Get, UseGuards, Req, UseInterceptors, UploadedFile, Param, Patch, Delete, Query, ParseIntPipe } from '@nestjs/common';
+import { Controller, Post, Body, Get, UseGuards, Req, UseInterceptors, UploadedFile, UploadedFiles, Param, Patch, Delete, Query, ParseIntPipe } from '@nestjs/common';
 import { LostService } from './lost.service';
 import { CreateLostDto } from './dto/create-lost.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor, FileInterceptor } from '@nestjs/platform-express';
 import { imageUploadOptions } from '../common/utils/upload.config';
 
 @Controller('lost')
 export class LostController {
   constructor(private lostService: LostService) {}
 
-  // 1. Create Lost Item with Image Upload
+  // 1. Create Lost Item with Single or Multi-Image Upload
   @UseGuards(JwtAuthGuard)
   @Post()
-  @UseInterceptors(FileInterceptor('image', imageUploadOptions))
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'image', maxCount: 1 },
+        { name: 'images', maxCount: 4 },
+      ],
+      imageUploadOptions,
+    ),
+  )
   create(
     @Body() dto: CreateLostDto,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFiles()
+    files: { image?: Express.Multer.File[]; images?: Express.Multer.File[] },
     @Req() req,
   ) {
-    return this.lostService.create(dto, req.user, file);
+    const allFiles = [...(files?.image || []), ...(files?.images || [])];
+    return this.lostService.create(dto, req.user, allFiles);
   }
 
   // 2. Get All Items (Home Page)
@@ -97,6 +107,12 @@ export class LostController {
   @Patch(':id/status')
   updateStatus(@Param('id', ParseIntPipe) id: number, @Body('status') status: string) {
     return this.lostService.updateStatus(id, status);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch(':id/thank-you')
+  addThankYou(@Param('id', ParseIntPipe) id: number, @Body('note') note: string) {
+    return this.lostService.addThankYouNote(id, note);
   }
 
   // 8. Delete Lost Item (Owner or Admin)

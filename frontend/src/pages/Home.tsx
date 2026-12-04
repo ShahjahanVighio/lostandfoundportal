@@ -21,6 +21,7 @@ const Home = () => {
   const [page, setPage] = useState(1);
   const [lostLastPage, setLostLastPage] = useState(1);
   const [foundLastPage, setFoundLastPage] = useState(1);
+  const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const fetchItems = async () => {
@@ -65,6 +66,12 @@ const Home = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    API.get('/found/leaderboard')
+      .then((res) => setLeaderboard(Array.isArray(res.data) ? res.data : []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -147,6 +154,12 @@ const Home = () => {
                   <h5 className="card-title fw-bold mb-0 text-dark text-capitalize">{item.title}</h5>
                   {item.isUrgent && item.status !== 'resolved' && (
                     <span className="badge bg-danger rounded-pill">URGENT</span>
+                  )}
+                  {item.rewardNote && item.status !== 'resolved' && (
+                    <span className="badge bg-warning text-dark rounded-pill">🎁 Reward</span>
+                  )}
+                  {item.deskTagCode && (
+                    <span className="badge bg-info text-dark rounded-pill">🏷️ {item.deskTagCode}</span>
                   )}
                   {item.category && (
                     <span className="badge bg-secondary-subtle text-secondary rounded-pill">
@@ -347,6 +360,24 @@ const Home = () => {
       </div>
 
       <div className="container">
+        {leaderboard.length > 0 && (
+          <div className="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+            <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
+              <div className="fw-bold small text-uppercase text-muted">🏆 Campus Heroes</div>
+              <div className="d-flex flex-wrap gap-3">
+                {leaderboard.slice(0, 3).map((h) => (
+                  <div key={h.id} className="d-flex align-items-center gap-2 small">
+                    <span className="badge bg-warning text-dark rounded-pill">#{h.rank}</span>
+                    <UserAvatar user={h} size={24} fontSize="0.7rem" />
+                    <span className="fw-bold">{h.name}</span>
+                    <span className="text-muted">({h.resolvedCount} returned)</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* --- Quick Action Floating Buttons --- */}
         <div className="d-flex justify-content-center gap-3 mb-4">
           <Link

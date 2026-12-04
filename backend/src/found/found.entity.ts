@@ -39,6 +39,12 @@ export class FoundItem {
   @Column({ type: 'double precision', nullable: true })
   lng: number | null;
 
+  @Column({ nullable: true, unique: true })
+  deskTagCode: string;
+
+  @Column({ nullable: true })
+  thankYouNote: string;
+
   @Column({
     type: 'tsvector',
     generatedType: 'STORED',

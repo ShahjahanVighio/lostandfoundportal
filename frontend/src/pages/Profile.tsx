@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { Link } from 'react-router-dom';
 import EditItemModal from '../components/EditItemModal';
 import UserAvatar from '../components/UserAvatar';
+import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 
 const Profile = () => {
   const { user, updateUser } = useAuth();
@@ -13,7 +14,10 @@ const Profile = () => {
   const [myFound, setMyFound] = useState<any[]>([]);
   const [myClaims, setMyClaims] = useState<any[]>([]);
   const [myBookmarks, setMyBookmarks] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'reports' | 'claims' | 'saved'>('reports');
+  const [watchlist, setWatchlist] = useState<any[]>([]);
+  const [badges, setBadges] = useState<string[]>([]);
+  const [alertForm, setAlertForm] = useState({ keyword: '', category: 'All', location: '' });
+  const [activeTab, setActiveTab] = useState<'reports' | 'claims' | 'saved' | 'watchlist'>('reports');
   const [editingItem, setEditingItem] = useState<{ item: any; type: 'lost' | 'found' } | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({
@@ -29,18 +33,22 @@ const Profile = () => {
 
     try {
       setLoading(true);
-      const [lostRes, foundRes, claimsRes, bookmarksRes, meRes] = await Promise.all([
+      const [lostRes, foundRes, claimsRes, bookmarksRes, meRes, watchRes, badgeRes] = await Promise.all([
         API.get(`/lost/user/${user.id}`),
         API.get(`/found/user/${user.id}`),
         API.get('/claims/my').catch(() => ({ data: [] })),
         API.get('/bookmarks/my').catch(() => ({ data: [] })),
         API.get('/auth/me').catch(() => ({ data: null })),
+        API.get('/watchlist/my').catch(() => ({ data: [] })),
+        API.get('/auth/me/badges').catch(() => ({ data: { badges: [] } })),
       ]);
 
       setMyLost(lostRes.data.data || lostRes.data || []);
       setMyFound(foundRes.data.data || foundRes.data || []);
       setMyClaims(Array.isArray(claimsRes.data) ? claimsRes.data : claimsRes.data?.data || []);
       setMyBookmarks(Array.isArray(bookmarksRes.data) ? bookmarksRes.data : []);
+      setWatchlist(Array.isArray(watchRes.data) ? watchRes.data : []);
+      setBadges(badgeRes.data?.badges || []);
       if (meRes.data) {
         updateUser(meRes.data);
         setProfileForm({
@@ -90,6 +98,32 @@ const Profile = () => {
       showToast(err.response?.data?.message || 'Failed to update profile', 'danger');
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleAddAlert = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await API.post('/watchlist', {
+        keyword: alertForm.keyword,
+        category: alertForm.category === 'All' ? '' : alertForm.category,
+        location: alertForm.location,
+      });
+      setAlertForm({ keyword: '', category: 'All', location: '' });
+      showToast('Watchlist alert added!', 'success');
+      fetchMyItems();
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Could not add alert', 'danger');
+    }
+  };
+
+  const handleDeleteAlert = async (id: number) => {
+    try {
+      await API.delete(`/watchlist/${id}`);
+      showToast('Alert removed', 'info');
+      fetchMyItems();
+    } catch {
+      showToast('Could not remove alert', 'danger');
     }
   };
 
@@ -158,13 +192,18 @@ const Profile = () => {
               {user?.phone && <p className="text-muted small mb-2">📞 {user.phone}</p>}
               {user?.bio && <p className="text-secondary small mb-3 px-2">{user.bio}</p>}
 
-              <div className="d-flex justify-content-center gap-2 mb-3">
+              <div className="d-flex justify-content-center flex-wrap gap-2 mb-3">
                 <span
                   className="badge rounded-pill bg-dark px-3 py-2 text-uppercase"
                   style={{ fontSize: '0.7rem', letterSpacing: '1px' }}
                 >
                   {user?.role || 'Member'} Account
                 </span>
+                {badges.map((b) => (
+                  <span key={b} className="badge rounded-pill bg-warning text-dark px-3 py-2" style={{ fontSize: '0.7rem' }}>
+                    🏅 {b}
+                  </span>
+                ))}
               </div>
 
               <button
@@ -229,6 +268,15 @@ const Profile = () => {
                   }`}
                 >
                   Saved ({myBookmarks.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('watchlist')}
+                  className={`btn btn-sm rounded-pill px-3 fw-bold ${
+                    activeTab === 'watchlist' ? 'btn-dark' : 'btn-light'
+                  }`}
+                >
+                  Watchlist ({watchlist.length})
                 </button>
               </div>
             </div>
@@ -299,6 +347,76 @@ const Profile = () => {
                 ) : (
                   <div className="p-4 text-center bg-white rounded-4 shadow-sm text-muted">
                     No saved items yet. Click "☆ Save Item" on any post to bookmark it.
+                  </div>
+                )}
+              </div>
+            ) : activeTab === 'watchlist' ? (
+              <div>
+                <h6 className="text-info fw-bold text-uppercase small mb-3">🔔 Saved Search Watchlist</h6>
+                <form onSubmit={handleAddAlert} className="card border-0 shadow-sm p-3 mb-4 rounded-4">
+                  <div className="row g-2">
+                    <div className="col-sm-4">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="Keyword (e.g. Casio)"
+                        value={alertForm.keyword}
+                        onChange={(e) => setAlertForm({ ...alertForm, keyword: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-sm-3">
+                      <select
+                        className="form-select form-select-sm"
+                        value={alertForm.category}
+                        onChange={(e) => setAlertForm({ ...alertForm, category: e.target.value })}
+                      >
+                        <option value="All">Any Category</option>
+                        {ITEM_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-sm-3">
+                      <select
+                        className="form-select form-select-sm"
+                        value={alertForm.location}
+                        onChange={(e) => setAlertForm({ ...alertForm, location: e.target.value })}
+                      >
+                        <option value="">Any Location</option>
+                        {CAMPUS_LOCATIONS.map((l) => (
+                          <option key={l} value={l}>{l}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="col-sm-2">
+                      <button type="submit" className="btn btn-dark btn-sm w-100 rounded-pill">
+                        + Add
+                      </button>
+                    </div>
+                  </div>
+                </form>
+
+                {watchlist.length > 0 ? (
+                  watchlist.map((w) => (
+                    <div key={w.id} className="card border-0 shadow-sm mb-2 p-3 rounded-4">
+                      <div className="d-flex justify-content-between align-items-center">
+                        <div className="small">
+                          <strong>{w.keyword || 'Any keyword'}</strong> • {w.category || 'Any category'} •{' '}
+                          {w.location || 'Any location'}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAlert(w.id)}
+                          className="btn btn-outline-danger btn-sm rounded-pill px-3 border-0"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-4 text-center bg-white rounded-4 shadow-sm text-muted">
+                    No watchlist alerts yet. Add one above to get notified automatically!
                   </div>
                 )}
               </div>

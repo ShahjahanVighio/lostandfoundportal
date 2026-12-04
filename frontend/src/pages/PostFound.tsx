@@ -12,8 +12,8 @@ const PostFound = () => {
   const [category, setCategory] = useState<string>(ITEM_CATEGORIES[0]);
   const [eventDate, setEventDate] = useState('');
   const [isUrgent, setIsUrgent] = useState(false);
-  const [image, setImage] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [images, setImages] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
   const [duplicates, setDuplicates] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -32,10 +32,10 @@ const PostFound = () => {
   }, [title]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setImage(file);
-      setPreview(URL.createObjectURL(file));
+    const files = Array.from(e.target.files || []).slice(0, 4);
+    if (files.length > 0) {
+      setImages(files);
+      setPreviews(files.map((f) => URL.createObjectURL(f)));
     }
   };
 
@@ -55,7 +55,7 @@ const PostFound = () => {
       formData.append('lat', String(coords.lat));
       formData.append('lng', String(coords.lng));
     }
-    if (image) formData.append('image', image);
+    images.forEach((img) => formData.append('images', img));
 
     try {
       await API.post('/found', formData, {
@@ -99,23 +99,24 @@ const PostFound = () => {
                     <div className="border border-2 border-dashed rounded-4 p-4" 
                          style={{ 
                            borderColor: '#198754', 
-                           backgroundColor: preview ? 'transparent' : '#f0fff4',
+                           backgroundColor: previews.length > 0 ? 'transparent' : '#f0fff4',
                            cursor: 'pointer'
                          }}>
-                      {preview ? (
-                        <div className="position-relative d-inline-block">
-                          <img src={preview} alt="Preview" className="img-fluid rounded-3 shadow-sm" style={{ maxHeight: '250px' }} />
-                          <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-success border border-light">Change</span>
+                      {previews.length > 0 ? (
+                        <div className="d-flex flex-wrap justify-content-center gap-2">
+                          {previews.map((src, idx) => (
+                            <img key={idx} src={src} alt={`Preview ${idx + 1}`} className="img-fluid rounded-3 shadow-sm" style={{ maxHeight: '140px' }} />
+                          ))}
                         </div>
                       ) : (
                         <div className="py-3">
-                          <p className="mb-1 fw-bold text-success">📸 Upload a photo</p>
-                          <p className="text-muted small mb-0">Adding a photo helps owners identify it quickly</p>
+                          <p className="mb-1 fw-bold text-success">📸 Upload photos (up to 4)</p>
+                          <p className="text-muted small mb-0">Multiple photos help owners identify it quickly</p>
                         </div>
                       )}
                     </div>
                   </label>
-                  <input id="found-upload" type="file" className="d-none" accept="image/*" onChange={handleImageChange} />
+                  <input id="found-upload" type="file" multiple className="d-none" accept="image/jpeg,image/png,image/webp" onChange={handleImageChange} />
                 </div>
 
                 <div className="form-floating mb-3">

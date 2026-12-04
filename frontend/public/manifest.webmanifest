@@ -1,0 +1,16 @@
+{
+  "name": "Spotmystuff — University Lost & Found",
+  "short_name": "Spotmystuff",
+  "description": "University Lost & Found Community Portal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

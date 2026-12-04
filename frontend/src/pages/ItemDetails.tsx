@@ -30,6 +30,8 @@ const ItemDetails = () => {
   const [flagReason, setFlagReason] = useState('Spam or fake post');
   const [chatMessages, setChatMessages] = useState<any[]>([]);
   const [chatText, setChatText] = useState('');
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [thankYouInput, setThankYouInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -182,6 +184,19 @@ const ItemDetails = () => {
     }
   };
 
+  const handleSaveThankYou = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!thankYouInput.trim()) return;
+    try {
+      await API.patch(`/${type}/${id}/thank-you`, { note: thankYouInput.trim() });
+      setThankYouInput('');
+      showToast('Thank-you note published!', 'success');
+      fetchDetails();
+    } catch (err: any) {
+      showToast(err.response?.data?.message || 'Could not save note', 'danger');
+    }
+  };
+
   if (loading)
     return (
       <div className="d-flex justify-content-center align-items-center min-vh-100">
@@ -199,8 +214,16 @@ const ItemDetails = () => {
       </div>
     );
 
-  const imageSrc = item.imageUrl
-    ? `http://localhost:3000/uploads/${item.imageUrl}`
+  const galleryImages: string[] =
+    Array.isArray(item.images) && item.images.length > 0
+      ? item.images
+      : item.imageUrl
+      ? [item.imageUrl]
+      : [];
+
+  const activeFilename = galleryImages[activeImageIdx] || galleryImages[0];
+  const imageSrc = activeFilename
+    ? `http://localhost:3000/uploads/${activeFilename}`
     : `https://placehold.co/800x800/${type === 'lost' ? 'fee2e2/dc2626' : 'f0fdf4/16a34a'}?text=${item.title}`;
 
   return (
@@ -264,6 +287,25 @@ const ItemDetails = () => {
                   >
                     🔍 Click to zoom
                   </span>
+                  {galleryImages.length > 1 && (
+                    <div className="position-absolute bottom-0 start-0 m-3 d-flex gap-2">
+                      {galleryImages.map((img, idx) => (
+                        <img
+                          key={img}
+                          src={`http://localhost:3000/uploads/${img}`}
+                          alt={`Thumb ${idx + 1}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveImageIdx(idx);
+                          }}
+                          className={`rounded-2 shadow-sm border ${
+                            idx === activeImageIdx ? 'border-info border-2' : 'border-white opacity-75'
+                          }`}
+                          style={{ width: '48px', height: '48px', objectFit: 'cover', cursor: 'pointer' }}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Content Section */}
@@ -313,6 +355,16 @@ const ItemDetails = () => {
                   <div className="bg-light p-4 rounded-4 mb-4">
                     <h6 className="fw-bold text-dark text-uppercase small mb-2">Description</h6>
                     <p className="lead fs-6 text-secondary mb-0">{item.description}</p>
+                    {item.rewardNote && (
+                      <div className="mt-3 badge bg-warning text-dark px-3 py-2 rounded-pill">
+                        🎁 Reward: {item.rewardNote}
+                      </div>
+                    )}
+                    {item.deskTagCode && (
+                      <div className="mt-3 ms-2 badge bg-info text-dark px-3 py-2 rounded-pill">
+                        🏷️ Desk Tag: {item.deskTagCode}
+                      </div>
+                    )}
                   </div>
 
                   {prediction && item.status !== 'resolved' && (
@@ -353,6 +405,24 @@ const ItemDetails = () => {
                     {item.status === 'resolved' ? (
                       <div className="bg-success-subtle text-success p-3 rounded-4 text-center border border-success border-opacity-25">
                         <h5 className="mb-0 fw-bold">🎉 This item has been recovered!</h5>
+                        {item.thankYouNote ? (
+                          <div className="mt-2 small text-dark bg-white p-2 rounded-3 border">
+                            💐 <strong>Thank You Note:</strong> {item.thankYouNote}
+                          </div>
+                        ) : (
+                          <form onSubmit={handleSaveThankYou} className="mt-3 d-flex gap-2">
+                            <input
+                              type="text"
+                              className="form-control form-control-sm"
+                              placeholder="Leave a public Thank You note..."
+                              value={thankYouInput}
+                              onChange={(e) => setThankYouInput(e.target.value)}
+                            />
+                            <button type="submit" className="btn btn-success btn-sm px-3">
+                              Post
+                            </button>
+                          </form>
+                        )}
                         {myClaim?.status === 'approved' && (
                           <div className="mt-3 text-start bg-white p-3 rounded-3 border text-dark">
                             {pickupSlot ? (

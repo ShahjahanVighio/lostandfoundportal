@@ -227,6 +227,27 @@ export class AdminService {
     return { publicLost, publicFound, adminClaims };
   }
 
+  async createDeskIntake(
+    adminId: number,
+    body: { title: string; description: string; location: string; category?: string },
+  ) {
+    if (!body.title?.trim() || !body.description?.trim() || !body.location?.trim()) {
+      throw new BadRequestException('Title, description, and location are required');
+    }
+    const item = this.foundRepo.create({
+      title: body.title.trim(),
+      description: body.description.trim(),
+      location: body.location.trim(),
+      category: body.category || 'Other',
+      createdBy: { id: adminId } as any,
+    });
+    const saved = await this.foundRepo.save(item);
+    const year = new Date().getFullYear();
+    const deskTagCode = `SM-${year}-${String(saved.id).padStart(4, '0')}`;
+    await this.foundRepo.update(saved.id, { deskTagCode });
+    return { ...saved, deskTagCode };
+  }
+
   async getTrash() {
     const [lost, found] = await Promise.all([
       this.lostRepo.find({

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LostItem } from './lost.entity';
 import { FoundItem } from '../found/found.entity';
+import { ItemImage } from '../items/item-image.entity';
 import { CreateLostDto } from './dto/create-lost.dto';
 import { User, UserRole } from '../users/user.entity';
 import { findFuzzyMatches, ItemFilterQuery, queryPaginatedItems } from '../common/utils/item-query.util';
@@ -16,6 +17,8 @@ export class LostService {
     private lostRepo: Repository<LostItem>,
     @InjectRepository(FoundItem)
     private foundRepo: Repository<FoundItem>,
+    @InjectRepository(ItemImage)
+    private itemImageRepo: Repository<ItemImage>,
     private notificationsService: NotificationsService,
   ) {}
 
@@ -90,7 +93,7 @@ export class LostService {
     return row;
   }
 
-  async create(dto: CreateLostDto, user: User, file: Express.Multer.File) {
+  async create(dto: CreateLostDto, user: User, files: Express.Multer.File[]) {
     const item = this.lostRepo.create({
       ...dto,
       category: dto.category || 'Other',
@@ -98,9 +101,22 @@ export class LostService {
       lat: dto.lat !== undefined && dto.lat !== '' ? Number(dto.lat) : null,
       lng: dto.lng !== undefined && dto.lng !== '' ? Number(dto.lng) : null,
       createdBy: user,
-      imageUrl: file ? file.filename : undefined,
+      imageUrl: files[0] ? files[0].filename : undefined,
     });
     const saved = await this.lostRepo.save(item);
+
+    if (files.length > 0) {
+      await this.itemImageRepo.save(
+        files.map((f, idx) =>
+          this.itemImageRepo.create({
+            itemType: 'lost',
+            itemId: saved.id,
+            filename: f.filename,
+            isPrimary: idx === 0,
+          }),
+        ),
+      );
+    }
 
     // Notify owners of matching active found items
     const matches = await this.findMatches(saved.id);
@@ -144,12 +160,32 @@ export class LostService {
     return queryPaginatedItems(this.lostRepo, 'lost', query);
   }
 
+  async addThankYouNote(id: number, note: string) {
+    if (!note?.trim()) throw new BadRequestException('Thank-you note is required');
+    const item = await this.findOne(id);
+    if (item.status !== 'resolved') {
+      throw new BadRequestException('Thank-you notes can only be added on recovered items');
+    }
+    await this.lostRepo.update(id, { thankYouNote: note.trim() });
+    return { message: 'Thank-you note saved', thankYouNote: note.trim() };
+  }
+
   async findOne(id: number) {
     const item = await this.lostRepo.findOne({
       where: { id },
-      relations: ['createdBy'], 
+      relations: ['createdBy'],
     });
     if (!item) throw new NotFoundException(`Item with ID ${id} not found`);
-    return item;
+    const gallery = await this.itemImageRepo.find({
+      where: { itemType: 'lost', itemId: id },
+      order: { isPrimary: 'DESC', id: 'ASC' },
+    });
+    const images =
+      gallery.length > 0
+        ? gallery.map((g) => g.filename)
+        : item.imageUrl
+        ? [item.imageUrl]
+        : [];
+    return { ...item, images };
   }
 }

@@ -37,6 +37,12 @@ async getMyItems(@Req() req) {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Get('me/badges')
+  myBadges(@Req() req) {
+    return this.authService.getBadges(req.user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Patch('me')
   @UseInterceptors(FileInterceptor('avatar', imageUploadOptions))
   updateMe(

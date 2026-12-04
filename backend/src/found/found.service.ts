@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { FoundItem } from './found.entity';
 import { LostItem } from '../lost/lost.entity';
+import { ItemImage } from '../items/item-image.entity';
+import { WatchlistAlert } from '../watchlist/watchlist-alert.entity';
 import { CreateFoundDto } from './dto/create-found.dto';
 import { User, UserRole } from '../users/user.entity';
 import { findFuzzyMatches, ItemFilterQuery, queryPaginatedItems } from '../common/utils/item-query.util';
@@ -16,6 +18,10 @@ export class FoundService {
     private foundRepo: Repository<FoundItem>,
     @InjectRepository(LostItem)
     private lostRepo: Repository<LostItem>,
+    @InjectRepository(ItemImage)
+    private itemImageRepo: Repository<ItemImage>,
+    @InjectRepository(WatchlistAlert)
+    private watchlistRepo: Repository<WatchlistAlert>,
     private notificationsService: NotificationsService,
   ) {}
 
@@ -104,7 +110,7 @@ export class FoundService {
   }
 
   // 3. Create a new found item
-  async create(dto: CreateFoundDto, user: User, file: Express.Multer.File) {
+  async create(dto: CreateFoundDto, user: User, files: Express.Multer.File[]) {
     const item = this.foundRepo.create({
       ...dto,
       category: dto.category || 'Other',
@@ -112,14 +118,29 @@ export class FoundService {
       lat: dto.lat !== undefined && dto.lat !== '' ? Number(dto.lat) : null,
       lng: dto.lng !== undefined && dto.lng !== '' ? Number(dto.lng) : null,
       createdBy: user,
-      imageUrl: file ? file.filename : undefined,
+      imageUrl: files[0] ? files[0].filename : undefined,
     });
     const saved = await this.foundRepo.save(item);
 
+    if (files.length > 0) {
+      await this.itemImageRepo.save(
+        files.map((f, idx) =>
+          this.itemImageRepo.create({
+            itemType: 'found',
+            itemId: saved.id,
+            filename: f.filename,
+            isPrimary: idx === 0,
+          }),
+        ),
+      );
+    }
+
     // Notify owners of matching active lost items
+    const notifiedUserIds = new Set<number>();
     const matches = await this.findMatches(saved.id);
     for (const match of matches) {
       if (match.createdBy?.id && match.createdBy.id !== user.id) {
+        notifiedUserIds.add(match.createdBy.id);
         await this.notificationsService.createForUser({
           userId: match.createdBy.id,
           type: 'match',
@@ -130,7 +151,69 @@ export class FoundService {
       }
     }
 
+    // Notify Watchlist Alert subscribers
+    const alerts = await this.watchlistRepo.find({ relations: ['user'] });
+    for (const alert of alerts) {
+      if (!alert.user?.id || alert.user.id === user.id || notifiedUserIds.has(alert.user.id)) {
+        continue;
+      }
+      const kwMatch =
+        !alert.keyword ||
+        saved.title.toLowerCase().includes(alert.keyword.toLowerCase()) ||
+        saved.description.toLowerCase().includes(alert.keyword.toLowerCase());
+      const catMatch = !alert.category || alert.category === 'All' || saved.category === alert.category;
+      const locMatch =
+        !alert.location || saved.location.toLowerCase().includes(alert.location.toLowerCase());
+
+      if (kwMatch && catMatch && locMatch) {
+        notifiedUserIds.add(alert.user.id);
+        await this.notificationsService.createForUser({
+          userId: alert.user.id,
+          type: 'match',
+          message: `Watchlist alert: "${saved.title}" was just found at ${saved.location}!`,
+          itemType: 'found',
+          itemId: saved.id,
+        });
+      }
+    }
+
     return saved;
+  }
+
+  getLeaderboard() {
+    return this.foundRepo.query(`
+      WITH helper_counts AS (
+        SELECT
+          u.id,
+          u.name,
+          u."avatarUrl" AS "avatarUrl",
+          COUNT(f.id)::int AS found_count,
+          COUNT(CASE WHEN f.status = 'resolved' THEN 1 END)::int AS resolved_count
+        FROM users u
+        INNER JOIN found_item f ON f."createdById" = u.id AND f."deletedAt" IS NULL
+        GROUP BY u.id, u.name, u."avatarUrl"
+      )
+      SELECT
+        id,
+        name,
+        "avatarUrl",
+        found_count AS "foundCount",
+        resolved_count AS "resolvedCount",
+        DENSE_RANK() OVER (ORDER BY resolved_count DESC, found_count DESC)::int AS rank
+      FROM helper_counts
+      ORDER BY rank ASC, found_count DESC
+      LIMIT 5
+    `);
+  }
+
+  async addThankYouNote(id: number, note: string) {
+    if (!note?.trim()) throw new BadRequestException('Thank-you note is required');
+    const item = await this.findOne(id);
+    if (item.status !== 'resolved') {
+      throw new BadRequestException('Thank-you notes can only be added on recovered items');
+    }
+    await this.foundRepo.update(id, { thankYouNote: note.trim() });
+    return { message: 'Thank-you note saved', thankYouNote: note.trim() };
   }
 
   async checkDuplicate(title: string) {
@@ -161,7 +244,18 @@ export class FoundService {
     if (!item) {
       throw new NotFoundException(`Found item with ID ${id} not found`);
     }
-    
-    return item;
+
+    const gallery = await this.itemImageRepo.find({
+      where: { itemType: 'found', itemId: id },
+      order: { isPrimary: 'DESC', id: 'ASC' },
+    });
+    const images =
+      gallery.length > 0
+        ? gallery.map((g) => g.filename)
+        : item.imageUrl
+        ? [item.imageUrl]
+        : [];
+
+    return { ...item, images };
   }
 }

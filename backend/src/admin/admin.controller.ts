@@ -49,6 +49,14 @@ export class AdminController {
     return this.adminService.getExternalViews();
   }
 
+  @Post('desk-intake')
+  createDeskIntake(
+    @Body() body: { title: string; description: string; location: string; category?: string },
+    @Req() req,
+  ) {
+    return this.adminService.createDeskIntake(req.user.id, body);
+  }
+
   @Get('audit-logs')
   getAuditLogs() {
     return this.adminService.getAuditLogs();

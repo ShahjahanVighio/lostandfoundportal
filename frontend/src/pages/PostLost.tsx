@@ -11,9 +11,10 @@ const PostLost = () => {
   const [location, setLocation] = useState('');
   const [category, setCategory] = useState<string>(ITEM_CATEGORIES[0]);
   const [eventDate, setEventDate] = useState('');
+  const [rewardNote, setRewardNote] = useState('');
   const [isUrgent, setIsUrgent] = useState(false);
-  const [image, setImage] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [images, setImages] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
   const [duplicates, setDuplicates] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -32,10 +33,10 @@ const PostLost = () => {
   }, [title]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setImage(file);
-      setPreview(URL.createObjectURL(file));
+    const files = Array.from(e.target.files || []).slice(0, 4);
+    if (files.length > 0) {
+      setImages(files);
+      setPreviews(files.map((f) => URL.createObjectURL(f)));
     }
   };
 
@@ -49,13 +50,14 @@ const PostLost = () => {
     formData.append('location', location);
     formData.append('category', category);
     if (eventDate) formData.append('eventDate', eventDate);
+    if (rewardNote.trim()) formData.append('rewardNote', rewardNote.trim());
     formData.append('isUrgent', String(isUrgent));
     const coords = CAMPUS_COORDS[location.trim()];
     if (coords) {
       formData.append('lat', String(coords.lat));
       formData.append('lng', String(coords.lng));
     }
-    if (image) formData.append('image', image);
+    images.forEach((img) => formData.append('images', img));
 
     try {
       await API.post('/lost', formData, {
@@ -100,26 +102,25 @@ const PostLost = () => {
                     <div className="border border-2 border-dashed rounded-4 p-4 text-center transition-all" 
                          style={{ 
                            borderColor: '#dc3545', 
-                           backgroundColor: preview ? 'transparent' : '#fff5f5',
+                           backgroundColor: previews.length > 0 ? 'transparent' : '#fff5f5',
                            cursor: 'pointer'
                          }}>
-                      {preview ? (
-                        <div className="position-relative d-inline-block">
-                          <img src={preview} alt="Preview" className="img-fluid rounded-3 shadow-sm" style={{ maxHeight: '220px' }} />
-                          <div className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger border border-2 border-white">
-                            Change
-                          </div>
+                      {previews.length > 0 ? (
+                        <div className="d-flex flex-wrap justify-content-center gap-2">
+                          {previews.map((src, idx) => (
+                            <img key={idx} src={src} alt={`Preview ${idx + 1}`} className="img-fluid rounded-3 shadow-sm" style={{ maxHeight: '140px' }} />
+                          ))}
                         </div>
                       ) : (
                         <div className="py-2">
                           <div className="mb-2 fs-4 text-danger">📸</div>
-                          <p className="mb-1 fw-bold text-dark">Add a Reference Image</p>
-                          <p className="text-muted extra-small mb-0">It helps people recognize the item quickly</p>
+                          <p className="mb-1 fw-bold text-dark">Add Reference Images (up to 4)</p>
+                          <p className="text-muted extra-small mb-0">Multiple angles help people recognize the item quickly</p>
                         </div>
                       )}
                     </div>
                   </label>
-                  <input id="lost-upload" type="file" className="d-none" accept="image/*" onChange={handleImageChange} />
+                  <input id="lost-upload" type="file" multiple className="d-none" accept="image/jpeg,image/png,image/webp" onChange={handleImageChange} />
                 </div>
 
                 {/* Input Fields with Floating Labels */}
@@ -224,6 +225,19 @@ const PostLost = () => {
                       </label>
                     </div>
                   </div>
+                </div>
+
+                <div className="form-floating mb-4">
+                  <input
+                    type="text"
+                    className="form-control border-0 bg-light shadow-none"
+                    id="lostReward"
+                    placeholder="Optional Reward"
+                    style={{ borderRadius: '12px' }}
+                    value={rewardNote}
+                    onChange={(e) => setRewardNote(e.target.value)}
+                  />
+                  <label htmlFor="lostReward" className="text-muted">Optional Reward Note (e.g. Coffee treat)</label>
                 </div>
 
                 {/* Submit Button */}

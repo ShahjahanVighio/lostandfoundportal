@@ -80,6 +80,26 @@ export class AuthService {
     return this.usersService.findById(userId);
   }
 
+  async getBadges(userId: number) {
+    const user = await this.usersService.findById(userId);
+    if (!user) throw new UnauthorizedException('User not found');
+    const [stats] = await (this.usersService as any).usersRepo.query(
+      `SELECT
+        COUNT(*)::int AS found_count,
+        COUNT(*) FILTER (WHERE status = 'resolved')::int AS resolved_count
+       FROM found_item
+       WHERE "createdById" = $1 AND "deletedAt" IS NULL`,
+      [userId],
+    );
+    const foundCount = Number(stats?.found_count || 0);
+    const resolvedCount = Number(stats?.resolved_count || 0);
+    const badges: string[] = [];
+    if (foundCount >= 1) badges.push('First Find');
+    if (resolvedCount >= 1) badges.push('Campus Helper');
+    if (resolvedCount >= 5) badges.push('Top Hero');
+    return { foundCount, resolvedCount, badges };
+  }
+
   async updateProfile(
     userId: number,
     body: { name?: string; bio?: string; phone?: string },

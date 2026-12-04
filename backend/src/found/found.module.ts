@@ -4,8 +4,11 @@ import { FoundService } from './found.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { FoundItem } from './found.entity';
 import { LostItem } from '../lost/lost.entity';
+import { ItemImage } from '../items/item-image.entity';
+import { WatchlistAlert } from '../watchlist/watchlist-alert.entity';
+
 @Module({
-  imports: [TypeOrmModule.forFeature([FoundItem, LostItem])],
+  imports: [TypeOrmModule.forFeature([FoundItem, LostItem, ItemImage, WatchlistAlert])],
   controllers: [FoundController],
   providers: [FoundService]
 })
