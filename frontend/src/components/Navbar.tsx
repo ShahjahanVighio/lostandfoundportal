@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -33,6 +33,37 @@ const Navbar = () => {
   const [showNotifs, setShowNotifs] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [navSearch, setNavSearch] = useState('');
+  const createMenuRef = useRef<HTMLDivElement>(null);
+  const notifMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setShowNotifs(false);
+    setShowCreate(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (createMenuRef.current && !createMenuRef.current.contains(target)) {
+        setShowCreate(false);
+      }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(target)) {
+        setShowNotifs(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowCreate(false);
+        setShowNotifs(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const fetchNotifications = async () => {
     if (!user) return;
@@ -204,7 +235,7 @@ const Navbar = () => {
               )}
 
               {/* Create (+) Dropdown */}
-              <div className="position-relative">
+              <div className="position-relative" ref={createMenuRef}>
                 <button
                   type="button"
                   className="fb-icon-circle"
@@ -250,7 +281,7 @@ const Navbar = () => {
               </div>
 
               {/* Notifications */}
-              <div className="position-relative">
+              <div className="position-relative" ref={notifMenuRef}>
                 <button
                   type="button"
                   className="fb-icon-circle"
