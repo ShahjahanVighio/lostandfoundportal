@@ -18,12 +18,23 @@ Built with an authentic **Facebook + Instagram** social experience, real-time **
 </p>
 
 <p>
+  <a href="https://github.com/ShahjahanVighio/lostandfoundportal/releases">
+    <img src="https://img.shields.io/github/v/release/ShahjahanVighio/lostandfoundportal?include_prereleases&style=flat-square&label=Releases&color=0866FF" alt="GitHub Releases" />
+  </a>
+  <a href="https://github.com/users/ShahjahanVighio/packages?repo_name=lostandfoundportal">
+    <img src="https://img.shields.io/badge/GitHub-Packages-24292F?style=flat-square&logo=github" alt="GitHub Packages" />
+  </a>
+</p>
+
+<p>
   <a href="#screenshots">Screenshots</a> •
   <a href="#key-features">Key Features</a> •
   <a href="#system-architecture">Architecture</a> •
   <a href="#tech-stack">Tech Stack</a> •
   <a href="#advanced-database-adbms-design">ADBMS Design</a> •
-  <a href="#getting-started">Getting Started</a>
+  <a href="#getting-started">Getting Started</a> •
+  <a href="https://github.com/ShahjahanVighio/lostandfoundportal/releases">Releases</a> •
+  <a href="https://github.com/users/ShahjahanVighio/packages?repo_name=lostandfoundportal">Packages</a>
 </p>
 
 </div>
@@ -252,3 +263,10 @@ node backend/src/database/seed-demo.cjs
 | Hamza Raza | `hamza.raza@shu.edu.pk` | `Password123!` |
 
 </details>
+
+---
+
+## Releases & Packages
+
+- **Releases:** [GitHub Releases](https://github.com/ShahjahanVighio/lostandfoundportal/releases)
+- **Packages:** [GitHub Packages](https://github.com/users/ShahjahanVighio/packages?repo_name=lostandfoundportal)
