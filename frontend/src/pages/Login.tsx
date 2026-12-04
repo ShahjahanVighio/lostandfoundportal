@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { Link, useNavigate } from 'react-router-dom';
 import API from '../api/axios';
-import { useNavigate, Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -18,107 +18,110 @@ const Login = () => {
 
     try {
       const res = await API.post('/auth/login', { email, password });
-      
-      // Backend se token aur user details dono nikal rahe hain
       const token = res.data?.access_token;
       const serverUser = res.data?.user;
 
       if (token) {
-        // FIX: Ab role hardcoded 'admin' nahi hai, backend wala role use hoga
         const userData = {
           id: serverUser?.id,
           name: serverUser?.name || email.split('@')[0],
           email: serverUser?.email || email,
-          role: serverUser?.role || 'user' // Agar role nahi aaya to default 'user'
+          role: serverUser?.role || 'user',
         };
-
         login(token, userData);
-        
-        // Navigation se pehle thoda gap taake context update ho jaye
         setTimeout(() => {
           navigate('/', { replace: true });
         }, 50);
-        
       } else {
-        setError("Login failed: Token not received.");
+        setError('Login failed: Token not received.');
       }
     } catch (err: any) {
-      console.error("Login Error Details:", err.response?.data);
-      
       const serverError = err.response?.data?.message;
-      const finalMessage = Array.isArray(serverError) 
-        ? serverError[0] 
-        : (typeof serverError === 'string' ? serverError : 'Invalid email or password.');
-
-      setError(finalMessage); 
-      setPassword(''); 
+      const finalMessage = Array.isArray(serverError)
+        ? serverError[0]
+        : typeof serverError === 'string'
+          ? serverError
+          : 'Invalid email or password.';
+      setError(finalMessage);
+      setPassword('');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-vh-100 d-flex align-items-center justify-content-center" 
-         style={{ background: 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)' }}>
-      
-      <div className="col-md-4 col-sm-10">
-        <div className="card border-0 shadow-lg p-4" 
-             style={{ borderRadius: '20px', backdropFilter: 'blur(10px)', backgroundColor: 'rgba(255, 255, 255, 0.9)' }}>
-          <div className="card-body">
-            <div className="text-center mb-4">
-              <h2 className="fw-bold text-dark mb-1">Welcome Back</h2>
-              <p className="text-muted small">Enter your details to access your account</p>
+    <div
+      className="min-vh-100 d-flex align-items-center py-5"
+      style={{ backgroundColor: 'var(--fb-bg)' }}
+    >
+      <div className="container" style={{ maxWidth: '980px' }}>
+        <div className="row align-items-center g-5">
+          {/* Left: Facebook-style Brand Pitch */}
+          <div className="col-lg-6 text-center text-lg-start">
+            <div className="d-inline-flex align-items-center gap-2 mb-3">
+              <img src="/logo.svg" alt="SpotMyStuff" width={46} height={46} className="rounded-circle" />
+              <span className="fw-bold fs-2" style={{ color: 'var(--fb-blue)', letterSpacing: '-0.8px' }}>
+                SpotMyStuff
+              </span>
             </div>
+            <h2 className="fw-normal fs-4 mb-2" style={{ color: 'var(--fb-text)' }}>
+              Connect with your campus community to recover lost items, return found belongings, and buy or sell safely.
+            </h2>
+          </div>
 
-            {error && (
-              <div className="alert alert-danger border-0 small text-center mb-4" 
-                   style={{ borderRadius: '10px', backgroundColor: '#ffe5e5', color: '#d9534f' }}>
-                {error}
+          {/* Right: Clean Form Card */}
+          <div className="col-lg-5 offset-lg-1">
+            <div className="fb-card p-4">
+              {error && (
+                <div className="alert alert-danger border-0 small text-center mb-3 py-2">
+                  {error}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit}>
+                <div className="mb-3">
+                  <input
+                    type="email"
+                    className="form-control form-control-lg"
+                    placeholder="University email (@shu.edu.pk)"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="mb-3">
+                  <input
+                    type="password"
+                    className="form-control form-control-lg"
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-lg w-100 fw-bold mb-3"
+                  style={{ backgroundColor: 'var(--fb-blue)', border: 'none' }}
+                  disabled={loading}
+                >
+                  {loading ? 'Logging in...' : 'Log In'}
+                </button>
+              </form>
+
+              <hr style={{ borderColor: 'var(--fb-border)' }} />
+
+              <div className="text-center pt-1">
+                <Link
+                  to="/signup"
+                  className="btn btn-success fw-bold px-4 py-2"
+                  style={{ backgroundColor: '#42b72a', border: 'none' }}
+                >
+                  Create new account
+                </Link>
               </div>
-            )}
-
-            <form onSubmit={handleSubmit}>
-              <div className="form-floating mb-3">
-                <input
-                  type="email"
-                  className="form-control border-0 bg-light"
-                  id="floatingEmail"
-                  placeholder="name@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  style={{ borderRadius: '12px' }}
-                />
-                <label htmlFor="floatingEmail">Email address</label>
-              </div>
-
-              <div className="form-floating mb-4">
-                <input
-                  type="password"
-                  className="form-control border-0 bg-light"
-                  id="floatingPassword"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  style={{ borderRadius: '12px' }}
-                />
-                <label htmlFor="floatingPassword">Password</label>
-              </div>
-
-              <button type="submit" 
-                      disabled={loading}
-                      className="btn btn-dark btn-lg w-100 mb-3 shadow-sm"
-                      style={{ borderRadius: '12px', padding: '12px', fontWeight: '600' }}>
-                {loading ? 'Signing In...' : 'Sign In'}
-              </button>
-            </form>
-
-            <div className="text-center mt-4">
-              <p className="text-muted small">
-                Don't have an account? 
-                <Link to="/signup" className="text-dark fw-bold text-decoration-none ms-1">Create one</Link>
-              </p>
             </div>
           </div>
         </div>

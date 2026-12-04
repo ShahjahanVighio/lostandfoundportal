@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Bell,
+  Bookmark,
+  Camera,
+  CheckCircle2,
+  Edit3,
+  Grid,
+  ShoppingBag,
+  Trash2,
+} from 'lucide-react';
 import API from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Link } from 'react-router-dom';
 import EditItemModal from '../components/EditItemModal';
 import UserAvatar from '../components/UserAvatar';
 import { CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
@@ -12,12 +22,15 @@ const Profile = () => {
   const { showToast } = useToast();
   const [myLost, setMyLost] = useState<any[]>([]);
   const [myFound, setMyFound] = useState<any[]>([]);
+  const [myMarketplace, setMyMarketplace] = useState<any[]>([]);
   const [myClaims, setMyClaims] = useState<any[]>([]);
   const [myBookmarks, setMyBookmarks] = useState<any[]>([]);
   const [watchlist, setWatchlist] = useState<any[]>([]);
   const [badges, setBadges] = useState<string[]>([]);
   const [alertForm, setAlertForm] = useState({ keyword: '', category: 'All', location: '' });
-  const [activeTab, setActiveTab] = useState<'reports' | 'claims' | 'saved' | 'watchlist'>('reports');
+  const [activeTab, setActiveTab] = useState<
+    'reports' | 'marketplace' | 'claims' | 'saved' | 'watchlist'
+  >('reports');
   const [editingItem, setEditingItem] = useState<{ item: any; type: 'lost' | 'found' } | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({
@@ -33,18 +46,21 @@ const Profile = () => {
 
     try {
       setLoading(true);
-      const [lostRes, foundRes, claimsRes, bookmarksRes, meRes, watchRes, badgeRes] = await Promise.all([
-        API.get(`/lost/user/${user.id}`),
-        API.get(`/found/user/${user.id}`),
-        API.get('/claims/my').catch(() => ({ data: [] })),
-        API.get('/bookmarks/my').catch(() => ({ data: [] })),
-        API.get('/auth/me').catch(() => ({ data: null })),
-        API.get('/watchlist/my').catch(() => ({ data: [] })),
-        API.get('/auth/me/badges').catch(() => ({ data: { badges: [] } })),
-      ]);
+      const [lostRes, foundRes, mktRes, claimsRes, bookmarksRes, meRes, watchRes, badgeRes] =
+        await Promise.all([
+          API.get(`/lost/user/${user.id}`),
+          API.get(`/found/user/${user.id}`),
+          API.get('/marketplace/my-listings').catch(() => ({ data: [] })),
+          API.get('/claims/my').catch(() => ({ data: [] })),
+          API.get('/bookmarks/my').catch(() => ({ data: [] })),
+          API.get('/auth/me').catch(() => ({ data: null })),
+          API.get('/watchlist/my').catch(() => ({ data: [] })),
+          API.get('/auth/me/badges').catch(() => ({ data: { badges: [] } })),
+        ]);
 
       setMyLost(lostRes.data.data || lostRes.data || []);
       setMyFound(foundRes.data.data || foundRes.data || []);
+      setMyMarketplace(Array.isArray(mktRes.data) ? mktRes.data : []);
       setMyClaims(Array.isArray(claimsRes.data) ? claimsRes.data : claimsRes.data?.data || []);
       setMyBookmarks(Array.isArray(bookmarksRes.data) ? bookmarksRes.data : []);
       setWatchlist(Array.isArray(watchRes.data) ? watchRes.data : []);
@@ -128,7 +144,7 @@ const Profile = () => {
   };
 
   const deleteItem = async (type: 'lost' | 'found', id: number) => {
-    if (window.confirm('🗑️ Are you sure you want to remove this report?')) {
+    if (window.confirm('Are you sure you want to remove this report?')) {
       try {
         await API.delete(`/${type}/${id}`);
         showToast('Report deleted', 'info');
@@ -139,452 +155,377 @@ const Profile = () => {
     }
   };
 
-  if (loading)
+  if (loading) {
     return (
       <div className="text-center mt-5 py-5">
-        <div className="spinner-grow text-primary"></div>
-        <p className="mt-3 text-muted">Loading your activity...</p>
+        <div className="spinner-border text-primary" />
+        <p className="mt-3 small" style={{ color: 'var(--fb-text-muted)' }}>
+          Loading profile...
+        </p>
       </div>
     );
+  }
+
+  const allReports = [
+    ...myLost.map((i) => ({ ...i, _type: 'lost' as const })),
+    ...myFound.map((i) => ({ ...i, _type: 'found' as const })),
+  ].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+
+  const resolvedCount = allReports.filter((i) => i.status === 'resolved').length;
 
   return (
-    <div className="min-vh-100 bg-light py-5">
-      <div className="container">
-        <div className="row g-4">
-          {/* --- Profile Sidebar --- */}
-          <div className="col-lg-4">
-            <div className="card border-0 shadow-sm p-4 text-center overflow-hidden" style={{ borderRadius: '24px' }}>
-              <div
-                className="position-absolute top-0 start-0 w-100"
-                style={{
-                  height: '80px',
-                  background: 'linear-gradient(to right, #00d4ff, #0072ff)',
-                  opacity: 0.1,
-                }}
-              ></div>
+    <div className="container py-4" style={{ maxWidth: '940px' }}>
+      {/* Instagram-style Profile Header */}
+      <div className="fb-card p-4 mb-4">
+        <div className="row align-items-center g-4">
+          <div className="col-auto mx-auto mx-md-0">
+            <div className="position-relative d-inline-block">
+              <UserAvatar user={user} size={110} fontSize="2.5rem" />
+              <label
+                htmlFor="avatar-upload"
+                className="fb-icon-circle position-absolute bottom-0 end-0 shadow-sm"
+                style={{ cursor: 'pointer', width: 32, height: 32 }}
+                title="Change profile photo"
+              >
+                <Camera size={15} />
+              </label>
+              <input
+                id="avatar-upload"
+                type="file"
+                accept="image/*"
+                className="d-none"
+                onChange={handleAvatarUpload}
+              />
+            </div>
+          </div>
 
-              <div className="mt-4 mb-3 position-relative d-inline-block mx-auto">
-                <UserAvatar
-                  user={user}
-                  size={100}
-                  fontSize="2.5rem"
-                  className="shadow-lg border border-4 border-white mx-auto"
-                />
-                <label
-                  htmlFor="avatar-upload"
-                  className="btn btn-sm btn-dark rounded-pill position-absolute bottom-0 end-0 shadow-sm"
-                  style={{ fontSize: '0.7rem', cursor: 'pointer' }}
-                  title="Upload Profile Picture"
-                >
-                  📷
-                </label>
-                <input
-                  id="avatar-upload"
-                  type="file"
-                  className="d-none"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleAvatarUpload}
-                />
-              </div>
+          <div className="col text-center text-md-start">
+            <div className="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-2 mb-2">
+              <h3 className="fw-bold mb-0">{user?.name}</h3>
+              <button
+                type="button"
+                className="btn btn-sm btn-light rounded-pill px-3 d-inline-flex align-items-center gap-1 fw-semibold"
+                onClick={() => setEditingProfile((p) => !p)}
+              >
+                <Edit3 size={14} /> Edit Profile
+              </button>
+            </div>
 
-              <h4 className="fw-bold text-dark mb-1">{user?.name || 'User'}</h4>
-              <p className="text-muted small mb-2">{user?.email}</p>
-              {user?.phone && <p className="text-muted small mb-2">📞 {user.phone}</p>}
-              {user?.bio && <p className="text-secondary small mb-3 px-2">{user.bio}</p>}
+            <div className="d-flex justify-content-center justify-content-md-start gap-4 mb-2">
+              <span>
+                <strong>{allReports.length}</strong>{' '}
+                <span className="small" style={{ color: 'var(--fb-text-muted)' }}>reports</span>
+              </span>
+              <span>
+                <strong>{resolvedCount}</strong>{' '}
+                <span className="small" style={{ color: 'var(--fb-text-muted)' }}>resolved</span>
+              </span>
+              <span>
+                <strong>{myMarketplace.length}</strong>{' '}
+                <span className="small" style={{ color: 'var(--fb-text-muted)' }}>listings</span>
+              </span>
+            </div>
 
-              <div className="d-flex justify-content-center flex-wrap gap-2 mb-3">
-                <span
-                  className="badge rounded-pill bg-dark px-3 py-2 text-uppercase"
-                  style={{ fontSize: '0.7rem', letterSpacing: '1px' }}
-                >
-                  {user?.role || 'Member'} Account
-                </span>
+            <div className="small mb-1" style={{ color: 'var(--fb-text-muted)' }}>
+              {user?.email} {user?.phone ? `• ${user.phone}` : ''}
+            </div>
+            {user?.bio && <div className="small">{user.bio}</div>}
+
+            {badges.length > 0 && (
+              <div className="d-flex flex-wrap gap-1 mt-2 justify-content-center justify-content-md-start">
                 {badges.map((b) => (
-                  <span key={b} className="badge rounded-pill bg-warning text-dark px-3 py-2" style={{ fontSize: '0.7rem' }}>
-                    🏅 {b}
+                  <span key={b} className="badge bg-primary-subtle text-primary rounded-pill">
+                    {b}
                   </span>
                 ))}
               </div>
-
-              <button
-                type="button"
-                onClick={() => setEditingProfile(true)}
-                className="btn btn-outline-dark btn-sm rounded-pill px-4 mb-4"
-              >
-                Edit Profile
-              </button>
-
-              <div className="row g-2 border-top pt-4">
-                <div className="col-4">
-                  <div className="p-2 bg-light rounded-3">
-                    <h5 className="fw-bold mb-0">{myLost.length}</h5>
-                    <small className="text-muted">Lost</small>
-                  </div>
-                </div>
-                <div className="col-4">
-                  <div className="p-2 bg-light rounded-3">
-                    <h5 className="fw-bold mb-0">{myFound.length}</h5>
-                    <small className="text-muted">Found</small>
-                  </div>
-                </div>
-                <div className="col-4">
-                  <div className="p-2 bg-light rounded-3">
-                    <h5 className="fw-bold mb-0">{myBookmarks.length}</h5>
-                    <small className="text-muted">Saved</small>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* --- Activity Section --- */}
-          <div className="col-lg-8">
-            <div className="d-flex justify-content-between align-items-center mb-4 ps-2 flex-wrap gap-2">
-              <h3 className="fw-bold m-0 text-dark">My Activity</h3>
-              <div className="btn-group bg-white p-1 rounded-pill shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('reports')}
-                  className={`btn btn-sm rounded-pill px-3 fw-bold ${
-                    activeTab === 'reports' ? 'btn-dark' : 'btn-light'
-                  }`}
-                >
-                  My Reports ({myLost.length + myFound.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('claims')}
-                  className={`btn btn-sm rounded-pill px-3 fw-bold ${
-                    activeTab === 'claims' ? 'btn-dark' : 'btn-light'
-                  }`}
-                >
-                  My Claims ({myClaims.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('saved')}
-                  className={`btn btn-sm rounded-pill px-3 fw-bold ${
-                    activeTab === 'saved' ? 'btn-dark' : 'btn-light'
-                  }`}
-                >
-                  Saved ({myBookmarks.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('watchlist')}
-                  className={`btn btn-sm rounded-pill px-3 fw-bold ${
-                    activeTab === 'watchlist' ? 'btn-dark' : 'btn-light'
-                  }`}
-                >
-                  Watchlist ({watchlist.length})
-                </button>
-              </div>
-            </div>
-
-            {activeTab === 'claims' ? (
-              <div>
-                <h6 className="text-primary fw-bold text-uppercase small mb-3">📋 Claims I Submitted</h6>
-                {myClaims.length > 0 ? (
-                  myClaims.map((claim) => (
-                    <div key={claim.id} className="card border-0 shadow-sm mb-3 p-3" style={{ borderRadius: '16px' }}>
-                      <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                        <div>
-                          <div className="d-flex align-items-center gap-2">
-                            <h6 className="fw-bold mb-1 text-dark text-capitalize">{claim.itemTitle}</h6>
-                            <span
-                              className={`badge rounded-pill ${
-                                claim.status === 'approved'
-                                  ? 'bg-success'
-                                  : claim.status === 'rejected'
-                                  ? 'bg-danger'
-                                  : 'bg-warning text-dark'
-                              }`}
-                            >
-                              {claim.status.toUpperCase()}
-                            </span>
-                          </div>
-                          <p className="text-muted small mb-0">
-                            Type: {claim.itemType.toUpperCase()} • OTP: <strong className="text-dark">{claim.otp}</strong> •{' '}
-                            {new Date(claim.createdAt).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <Link to={`/${claim.itemType}/${claim.itemId}`} className="btn btn-light btn-sm rounded-pill px-3">
-                          View Item
-                        </Link>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="p-4 text-center bg-white rounded-4 shadow-sm text-muted">No claims submitted yet.</div>
-                )}
-              </div>
-            ) : activeTab === 'saved' ? (
-              <div>
-                <h6 className="text-warning fw-bold text-uppercase small mb-3">★ Saved Items</h6>
-                {myBookmarks.length > 0 ? (
-                  myBookmarks.map((b) => (
-                    <div key={b.bookmarkId} className="card border-0 shadow-sm mb-3 p-3" style={{ borderRadius: '16px' }}>
-                      <div className="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                        <div>
-                          <div className="d-flex align-items-center gap-2">
-                            <span
-                              className={`badge rounded-pill ${
-                                b.itemType === 'lost' ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-success'
-                              }`}
-                            >
-                              {b.itemType.toUpperCase()}
-                            </span>
-                            <h6 className="fw-bold mb-0 text-dark text-capitalize">{b.item?.title}</h6>
-                          </div>
-                          <p className="text-muted small mb-0 mt-1">📍 {b.item?.location}</p>
-                        </div>
-                        <Link to={`/${b.itemType}/${b.itemId}`} className="btn btn-dark btn-sm rounded-pill px-3">
-                          Open
-                        </Link>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="p-4 text-center bg-white rounded-4 shadow-sm text-muted">
-                    No saved items yet. Click "☆ Save Item" on any post to bookmark it.
-                  </div>
-                )}
-              </div>
-            ) : activeTab === 'watchlist' ? (
-              <div>
-                <h6 className="text-info fw-bold text-uppercase small mb-3">🔔 Saved Search Watchlist</h6>
-                <form onSubmit={handleAddAlert} className="card border-0 shadow-sm p-3 mb-4 rounded-4">
-                  <div className="row g-2">
-                    <div className="col-sm-4">
-                      <input
-                        type="text"
-                        className="form-control form-control-sm"
-                        placeholder="Keyword (e.g. Casio)"
-                        value={alertForm.keyword}
-                        onChange={(e) => setAlertForm({ ...alertForm, keyword: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-sm-3">
-                      <select
-                        className="form-select form-select-sm"
-                        value={alertForm.category}
-                        onChange={(e) => setAlertForm({ ...alertForm, category: e.target.value })}
-                      >
-                        <option value="All">Any Category</option>
-                        {ITEM_CATEGORIES.map((c) => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="col-sm-3">
-                      <select
-                        className="form-select form-select-sm"
-                        value={alertForm.location}
-                        onChange={(e) => setAlertForm({ ...alertForm, location: e.target.value })}
-                      >
-                        <option value="">Any Location</option>
-                        {CAMPUS_LOCATIONS.map((l) => (
-                          <option key={l} value={l}>{l}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="col-sm-2">
-                      <button type="submit" className="btn btn-dark btn-sm w-100 rounded-pill">
-                        + Add
-                      </button>
-                    </div>
-                  </div>
-                </form>
-
-                {watchlist.length > 0 ? (
-                  watchlist.map((w) => (
-                    <div key={w.id} className="card border-0 shadow-sm mb-2 p-3 rounded-4">
-                      <div className="d-flex justify-content-between align-items-center">
-                        <div className="small">
-                          <strong>{w.keyword || 'Any keyword'}</strong> • {w.category || 'Any category'} •{' '}
-                          {w.location || 'Any location'}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteAlert(w.id)}
-                          className="btn btn-outline-danger btn-sm rounded-pill px-3 border-0"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="p-4 text-center bg-white rounded-4 shadow-sm text-muted">
-                    No watchlist alerts yet. Add one above to get notified automatically!
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-                {/* Lost Items List */}
-                <div className="mb-5">
-                  <h6 className="text-danger fw-bold text-uppercase small mb-3">🔴 My Lost Item Reports</h6>
-                  {myLost.length > 0 ? (
-                    myLost.map((item) => (
-                      <div key={item.id} className="card border-0 shadow-sm mb-3 p-3" style={{ borderRadius: '16px' }}>
-                        <div className="d-flex align-items-center">
-                          <div className="bg-danger-subtle rounded-3 p-3 me-3 text-danger d-none d-sm-block">📢</div>
-                          <div className="flex-grow-1">
-                            <div className="d-flex align-items-center gap-2">
-                              <h6 className="fw-bold mb-1 text-dark text-capitalize">{item.title}</h6>
-                              {item.status === 'resolved' && <span className="badge bg-success small">Recovered</span>}
-                            </div>
-                            <p className="text-muted small mb-0">
-                              📍 {item.location} • {new Date(item.createdAt).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <div className="d-flex gap-2">
-                            <Link to={`/lost/${item.id}`} className="btn btn-light btn-sm rounded-pill px-3">
-                              View
-                            </Link>
-                            {item.status !== 'resolved' && (
-                              <button
-                                onClick={() => setEditingItem({ item, type: 'lost' })}
-                                className="btn btn-outline-dark btn-sm rounded-pill px-3"
-                              >
-                                Edit
-                              </button>
-                            )}
-                            <button
-                              onClick={() => deleteItem('lost', item.id)}
-                              className="btn btn-outline-danger btn-sm rounded-pill px-3 border-0"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="p-4 text-center bg-white rounded-4 shadow-sm text-muted">No lost reports found.</div>
-                  )}
-                </div>
-
-                {/* Found Items List */}
-                <div>
-                  <h6 className="text-success fw-bold text-uppercase small mb-3">🟢 My Found Item Reports</h6>
-                  {myFound.length > 0 ? (
-                    myFound.map((item) => (
-                      <div key={item.id} className="card border-0 shadow-sm mb-3 p-3" style={{ borderRadius: '16px' }}>
-                        <div className="d-flex align-items-center">
-                          <div className="bg-success-subtle rounded-3 p-3 me-3 text-success d-none d-sm-block">🎁</div>
-                          <div className="flex-grow-1">
-                            <div className="d-flex align-items-center gap-2">
-                              <h6 className="fw-bold mb-1 text-dark text-capitalize">{item.title}</h6>
-                              {item.status === 'resolved' && <span className="badge bg-success small">Claimed</span>}
-                            </div>
-                            <p className="text-muted small mb-0">
-                              📍 {item.location} • {new Date(item.createdAt).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <div className="d-flex gap-2">
-                            <Link to={`/found/${item.id}`} className="btn btn-light btn-sm rounded-pill px-3">
-                              View
-                            </Link>
-                            {item.status !== 'resolved' && (
-                              <button
-                                onClick={() => setEditingItem({ item, type: 'found' })}
-                                className="btn btn-outline-dark btn-sm rounded-pill px-3"
-                              >
-                                Edit
-                              </button>
-                            )}
-                            <button
-                              onClick={() => deleteItem('found', item.id)}
-                              className="btn btn-outline-danger btn-sm rounded-pill px-3 border-0"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="p-4 text-center bg-white rounded-4 shadow-sm text-muted">No found reports found.</div>
-                  )}
-                </div>
-              </>
             )}
           </div>
         </div>
+
+        {editingProfile && (
+          <form onSubmit={handleProfileSave} className="mt-4 pt-3 border-top" style={{ borderColor: 'var(--fb-border)' }}>
+            <div className="row g-2">
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold">Name</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={profileForm.name}
+                  onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold">Phone</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={profileForm.phone}
+                  onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                />
+              </div>
+              <div className="col-md-4">
+                <label className="form-label small fw-semibold">Bio</label>
+                <input
+                  type="text"
+                  className="form-control form-control-sm"
+                  value={profileForm.bio}
+                  onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="mt-2 d-flex gap-2">
+              <button type="submit" className="btn btn-sm btn-primary rounded-pill px-3" disabled={savingProfile}>
+                {savingProfile ? 'Saving...' : 'Save'}
+              </button>
+              <button type="button" className="btn btn-sm btn-light rounded-pill px-3" onClick={() => setEditingProfile(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
       </div>
+
+      {/* Instagram-style Tab Bar */}
+      <div className="d-flex justify-content-center gap-2 border-bottom mb-4 pb-2 flex-wrap" style={{ borderColor: 'var(--fb-border)' }}>
+        {[
+          { key: 'reports', label: 'Posts', icon: <Grid size={15} /> },
+          { key: 'marketplace', label: 'Marketplace', icon: <ShoppingBag size={15} /> },
+          { key: 'claims', label: 'Claims', icon: <CheckCircle2 size={15} /> },
+          { key: 'saved', label: 'Saved', icon: <Bookmark size={15} /> },
+          { key: 'watchlist', label: 'Watchlist', icon: <Bell size={15} /> },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveTab(tab.key as any)}
+            className={`btn btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-1 fw-semibold ${
+              activeTab === tab.key ? 'btn-primary' : 'btn-light'
+            }`}
+            style={activeTab === tab.key ? { backgroundColor: 'var(--fb-blue)', border: 'none' } : {}}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'reports' && (
+        allReports.length === 0 ? (
+          <div className="fb-card p-5 text-center">
+            <p className="mb-2" style={{ color: 'var(--fb-text-muted)' }}>No lost or found reports yet.</p>
+            <Link to="/post-lost" className="btn btn-sm btn-primary rounded-pill px-4">
+              Create Post
+            </Link>
+          </div>
+        ) : (
+          <div className="row g-3">
+            {allReports.map((item) => {
+              const img = item.imageUrls?.[0] || item.imageUrl;
+              return (
+                <div className="col-6 col-md-4" key={`${item._type}-${item.id}`}>
+                  <div className="fb-card overflow-hidden h-100 d-flex flex-column">
+                    <Link to={`/${item._type}/${item.id}`} className="mkt-square-media border-0 rounded-0 d-block">
+                      {img ? (
+                        <img
+                          src={`http://localhost:3000/uploads/${img.replace(/^\/?uploads\//, '')}`}
+                          alt={item.title}
+                          className="w-100 h-100 object-fit-cover"
+                        />
+                      ) : (
+                        <div className="w-100 h-100 d-flex align-items-center justify-content-center small" style={{ color: 'var(--fb-text-muted)' }}>
+                          No photo
+                        </div>
+                      )}
+                      <span
+                        className={`badge position-absolute top-0 start-0 m-2 rounded-pill ${
+                          item._type === 'lost' ? 'bg-danger' : 'bg-success'
+                        }`}
+                      >
+                        {item._type}
+                      </span>
+                    </Link>
+                    <div className="p-2 d-flex justify-content-between align-items-center gap-1">
+                      <Link to={`/${item._type}/${item.id}`} className="small fw-semibold text-truncate text-decoration-none" style={{ color: 'var(--fb-text)' }}>
+                        {item.title}
+                      </Link>
+                      <div className="d-flex gap-1 flex-shrink-0">
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-light p-1"
+                          onClick={() => setEditingItem({ item, type: item._type })}
+                          title="Edit"
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-light text-danger p-1"
+                          onClick={() => deleteItem(item._type, item.id)}
+                          title="Delete"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {activeTab === 'marketplace' && (
+        myMarketplace.length === 0 ? (
+          <div className="fb-card p-5 text-center">
+            <p className="mb-2" style={{ color: 'var(--fb-text-muted)' }}>No marketplace listings yet.</p>
+            <Link to="/post-marketplace" className="btn btn-sm btn-primary rounded-pill px-4">
+              Post Listing
+            </Link>
+          </div>
+        ) : (
+          <div className="row g-3">
+            {myMarketplace.map((m) => (
+              <div className="col-6 col-md-4" key={m.id}>
+                <Link to={`/marketplace/${m.id}`} className="mkt-grid-card">
+                  <div className="mkt-square-media mb-2">
+                    {m.imageUrl ? (
+                      <img src={`http://localhost:3000${m.imageUrl}`} alt={m.title} className="w-100 h-100 object-fit-cover" />
+                    ) : (
+                      <div className="w-100 h-100 d-flex align-items-center justify-content-center" style={{ color: 'var(--fb-text-muted)' }}>
+                        <ShoppingBag size={28} />
+                      </div>
+                    )}
+                    <span className="badge bg-dark bg-opacity-75 position-absolute top-0 start-0 m-2 rounded-pill text-capitalize">
+                      {m.status}
+                    </span>
+                  </div>
+                  <div className="fw-bold small">
+                    {m.price !== null && m.price !== undefined ? `PKR ${m.price.toLocaleString()}` : 'Open Budget'}
+                  </div>
+                  <div className="small text-truncate">{m.title}</div>
+                </Link>
+              </div>
+            ))}
+          </div>
+        )
+      )}
+
+      {activeTab === 'claims' && (
+        <div className="fb-card p-3">
+          {myClaims.length === 0 ? (
+            <div className="text-center py-4 small" style={{ color: 'var(--fb-text-muted)' }}>
+              No claims submitted yet.
+            </div>
+          ) : (
+            myClaims.map((c: any) => (
+              <div key={c.id} className="d-flex justify-content-between align-items-center py-2 border-bottom" style={{ borderColor: 'var(--fb-border)' }}>
+                <div>
+                  <div className="fw-semibold small">{c.itemTitle || `${c.itemType} #${c.itemId}`}</div>
+                  <div className="small" style={{ color: 'var(--fb-text-muted)' }}>Status: {c.status}</div>
+                </div>
+                <Link to={`/${c.itemType}/${c.itemId}`} className="btn btn-sm btn-light rounded-pill">
+                  View
+                </Link>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {activeTab === 'saved' && (
+        <div className="fb-card p-3">
+          {myBookmarks.length === 0 ? (
+            <div className="text-center py-4 small" style={{ color: 'var(--fb-text-muted)' }}>
+              No saved items yet.
+            </div>
+          ) : (
+            myBookmarks.map((b: any) => (
+              <div key={b.id} className="d-flex justify-content-between align-items-center py-2 border-bottom" style={{ borderColor: 'var(--fb-border)' }}>
+                <Link to={`/${b.itemType}/${b.itemId}`} className="fw-semibold small text-decoration-none" style={{ color: 'var(--fb-text)' }}>
+                  {b.item?.title || `${b.itemType} #${b.itemId}`}
+                </Link>
+                <span className="badge bg-light text-dark text-uppercase">{b.itemType}</span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {activeTab === 'watchlist' && (
+        <div className="fb-card p-3">
+          <form onSubmit={handleAddAlert} className="row g-2 mb-3">
+            <div className="col-md-4">
+              <input
+                type="text"
+                className="form-control form-control-sm"
+                placeholder="Keyword (e.g. AirPods)"
+                value={alertForm.keyword}
+                onChange={(e) => setAlertForm({ ...alertForm, keyword: e.target.value })}
+                required
+              />
+            </div>
+            <div className="col-md-3">
+              <select
+                className="form-select form-select-sm"
+                value={alertForm.category}
+                onChange={(e) => setAlertForm({ ...alertForm, category: e.target.value })}
+              >
+                <option value="All">All Categories</option>
+                {ITEM_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-3">
+              <select
+                className="form-select form-select-sm"
+                value={alertForm.location}
+                onChange={(e) => setAlertForm({ ...alertForm, location: e.target.value })}
+              >
+                <option value="">Any Location</option>
+                {CAMPUS_LOCATIONS.map((loc) => (
+                  <option key={loc} value={loc}>{loc}</option>
+                ))}
+              </select>
+            </div>
+            <div className="col-md-2 d-grid">
+              <button type="submit" className="btn btn-sm btn-primary">Add Alert</button>
+            </div>
+          </form>
+
+          {watchlist.length === 0 ? (
+            <div className="text-center py-3 small" style={{ color: 'var(--fb-text-muted)' }}>
+              No watchlist alerts yet.
+            </div>
+          ) : (
+            watchlist.map((w: any) => (
+              <div key={w.id} className="d-flex justify-content-between align-items-center py-2 border-bottom" style={{ borderColor: 'var(--fb-border)' }}>
+                <div className="small">
+                  <strong>{w.keyword}</strong> {w.category ? `• ${w.category}` : ''} {w.location ? `• ${w.location}` : ''}
+                </div>
+                <button type="button" className="btn btn-sm btn-light text-danger" onClick={() => handleDeleteAlert(w.id)}>
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      )}
 
       {editingItem && (
         <EditItemModal
           item={editingItem.item}
           type={editingItem.type}
           onClose={() => setEditingItem(null)}
-          onSaved={fetchMyItems}
+          onSaved={() => {
+            setEditingItem(null);
+            fetchMyItems();
+          }}
         />
-      )}
-
-      {editingProfile && (
-        <div className="modal d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 shadow-lg rounded-4">
-              <div className="modal-header border-0 pb-0">
-                <h5 className="modal-title fw-bold">Edit Profile</h5>
-                <button type="button" className="btn-close" onClick={() => setEditingProfile(false)}></button>
-              </div>
-              <form onSubmit={handleProfileSave}>
-                <div className="modal-body">
-                  <div className="mb-3">
-                    <label className="form-label small fw-bold">Name</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={profileForm.name}
-                      onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-bold">Phone (optional)</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={profileForm.phone}
-                      onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                      placeholder="e.g. +92 300 1234567"
-                    />
-                  </div>
-                  <div>
-                    <label className="form-label small fw-bold">Bio (optional)</label>
-                    <textarea
-                      className="form-control"
-                      rows={3}
-                      value={profileForm.bio}
-                      onChange={(e) => setProfileForm({ ...profileForm, bio: e.target.value })}
-                      placeholder="Department, semester, or preferred pickup info..."
-                    />
-                  </div>
-                </div>
-                <div className="modal-footer border-0 pt-0">
-                  <button
-                    type="button"
-                    className="btn btn-light rounded-pill px-4"
-                    onClick={() => setEditingProfile(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className="btn btn-dark rounded-pill px-4"
-                  >
-                    {savingProfile ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

@@ -1,17 +1,53 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  Award,
+  CheckCircle2,
+  Filter,
+  Flame,
+  Layers,
+  Map as MapIcon,
+  MapPin,
+  MessageSquare,
+  PlusCircle,
+  Search,
+  ShoppingBag,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import API from '../api/axios';
-import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { CAMPUS_COORDS, CAMPUS_LOCATIONS, ITEM_CATEGORIES } from '../constants/campusOptions';
 import UserAvatar from '../components/UserAvatar';
 import CampusMap from '../components/CampusMap';
 
 type ViewTab = 'all' | 'lost' | 'found' | 'recovered' | 'not_recovered';
 
+function timeAgo(dateString?: string): string {
+  if (!dateString) return '';
+  const diffSec = Math.floor((Date.now() - new Date(dateString).getTime()) / 1000);
+  if (diffSec < 60) return 'Just now';
+  const min = Math.floor(diffSec / 60);
+  if (min < 60) return `${min}m`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day}d`;
+  return new Date(dateString).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 const Home = () => {
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+
   const [lostItems, setLostItems] = useState<any[]>([]);
   const [foundItems, setFoundItems] = useState<any[]>([]);
+  const [marketPicks, setMarketPicks] = useState<any[]>([]);
   const [displayMode, setDisplayMode] = useState<'list' | 'map'>('list');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('q') || '');
   const [category, setCategory] = useState('All');
   const [locationFilter, setLocationFilter] = useState('');
   const [viewTab, setViewTab] = useState<ViewTab>('all');
@@ -23,6 +59,11 @@ const Home = () => {
   const [foundLastPage, setFoundLastPage] = useState(1);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const q = searchParams.get('q');
+    if (q !== null) setSearchTerm(q);
+  }, [searchParams]);
 
   const fetchItems = async () => {
     try {
@@ -52,8 +93,12 @@ const Home = () => {
       }
 
       const [lostRes, foundRes] = await Promise.all([
-        viewTab === 'found' ? Promise.resolve({ data: { data: [], lastPage: 1 } }) : API.get(`/lost?${lostParams.toString()}`),
-        viewTab === 'lost' ? Promise.resolve({ data: { data: [], lastPage: 1 } }) : API.get(`/found?${foundParams.toString()}`),
+        viewTab === 'found'
+          ? Promise.resolve({ data: { data: [], lastPage: 1 } })
+          : API.get(`/lost?${lostParams.toString()}`),
+        viewTab === 'lost'
+          ? Promise.resolve({ data: { data: [], lastPage: 1 } })
+          : API.get(`/found?${foundParams.toString()}`),
       ]);
 
       setLostItems(lostRes.data.data || lostRes.data || []);
@@ -71,14 +116,29 @@ const Home = () => {
     API.get('/found/leaderboard')
       .then((res) => setLeaderboard(Array.isArray(res.data) ? res.data : []))
       .catch(() => {});
+    API.get('/marketplace?status=available')
+      .then((res) => setMarketPicks(Array.isArray(res.data) ? res.data.slice(0, 3) : []))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchItems();
-    }, 250);
+    }, 220);
     return () => clearTimeout(timer);
   }, [searchTerm, category, locationFilter, viewTab, sort, nearZone, radiusMeters, page]);
+
+  const feedItems = useMemo(() => {
+    const tagged = [
+      ...lostItems.map((i) => ({ ...i, _type: 'lost' as const })),
+      ...foundItems.map((i) => ({ ...i, _type: 'found' as const })),
+    ];
+    return tagged.sort((a, b) => {
+      const ta = new Date(a.createdAt || 0).getTime();
+      const tb = new Date(b.createdAt || 0).getTime();
+      return sort === 'newest' ? tb - ta : ta - tb;
+    });
+  }, [lostItems, foundItems, sort]);
 
   const hasActiveFilters =
     Boolean(searchTerm.trim()) ||
@@ -100,416 +160,554 @@ const Home = () => {
   };
 
   const maxLastPage = Math.max(1, lostLastPage, foundLastPage);
-  const showLostCol = viewTab !== 'found';
-  const showFoundCol = viewTab !== 'lost';
-
-  const renderSkeletonColumn = () => (
-    <div className="row row-cols-1 g-4">
-      {[1, 2, 3].map((n) => (
-        <div className="col" key={n}>
-          <div className="card border-0 shadow-sm p-3 placeholder-glow" style={{ borderRadius: '18px' }}>
-            <div className="row g-3 align-items-center">
-              <div className="col-sm-4">
-                <div className="placeholder w-100 rounded-3" style={{ height: '130px' }}></div>
-              </div>
-              <div className="col-sm-8">
-                <span className="placeholder col-7 mb-2"></span>
-                <span className="placeholder col-4 d-block mb-3"></span>
-                <span className="placeholder col-5"></span>
-              </div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-
-  const renderItemCard = (item: any, type: 'lost' | 'found') => (
-    <div className="col" key={`${type}-${item.id}`}>
-      <div
-        className="card border-0 shadow-sm h-100 overflow-hidden"
-        style={{ borderRadius: '18px', transition: 'transform 0.3s ease' }}
-        onMouseOver={(e) => (e.currentTarget.style.transform = 'translateY(-4px)')}
-        onMouseOut={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
-      >
-        <div className="row g-0 h-100">
-          <div className="col-sm-4">
-            <img
-              src={
-                item.imageUrl
-                  ? `http://localhost:3000/uploads/${item.imageUrl}`
-                  : type === 'lost'
-                  ? 'https://placehold.co/600x400/fee2e2/dc2626?text=LOST'
-                  : 'https://placehold.co/600x400/f0fdf4/16a34a?text=FOUND'
-              }
-              className="img-fluid h-100 w-100"
-              alt={item.title}
-              style={{ objectFit: 'cover', minHeight: '150px' }}
-            />
-          </div>
-          <div className="col-sm-8">
-            <div className="card-body p-4 d-flex flex-column h-100">
-              <div className="d-flex justify-content-between align-items-start mb-2 gap-2">
-                <div className="d-flex align-items-center gap-2 flex-wrap">
-                  <h5 className="card-title fw-bold mb-0 text-dark text-capitalize">{item.title}</h5>
-                  {item.isUrgent && item.status !== 'resolved' && (
-                    <span className="badge bg-danger rounded-pill">URGENT</span>
-                  )}
-                  {item.rewardNote && item.status !== 'resolved' && (
-                    <span className="badge bg-warning text-dark rounded-pill">🎁 Reward</span>
-                  )}
-                  {item.deskTagCode && (
-                    <span className="badge bg-info text-dark rounded-pill">🏷️ {item.deskTagCode}</span>
-                  )}
-                  {item.category && (
-                    <span className="badge bg-secondary-subtle text-secondary rounded-pill">
-                      {item.category}
-                    </span>
-                  )}
-                  {item.status === 'resolved' && (
-                    <span className="badge bg-dark rounded-pill">Recovered</span>
-                  )}
-                </div>
-                <span className="small text-muted flex-shrink-0">
-                  {new Date(item.createdAt).toLocaleDateString()}
-                </span>
-              </div>
-              <p className="text-muted small mb-3">
-                <i className="bi bi-geo-alt me-1"></i> {item.location}
-              </p>
-              <div className="d-flex justify-content-between align-items-center mt-auto">
-                <div className="d-flex align-items-center gap-2">
-                  <UserAvatar user={item.createdBy} size={24} fontSize="0.7rem" />
-                  <span className="small text-secondary">
-                    <strong>{item.createdBy?.name || 'Community Member'}</strong>
-                  </span>
-                </div>
-                <Link
-                  to={`/${type}/${item.id}`}
-                  className={`btn btn-link p-0 text-decoration-none fw-bold small ${
-                    type === 'lost' ? 'text-danger' : 'text-success'
-                  }`}
-                >
-                  Details →
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderEmptyState = (label: string) => (
-    <div className="card border-0 shadow-sm p-5 text-center rounded-4">
-      <div className="fs-1 mb-2">🔍</div>
-      <h6 className="fw-bold mb-1">No {label} found</h6>
-      <p className="text-muted small mb-3">
-        {hasActiveFilters
-          ? 'Try clearing or adjusting your search filters.'
-          : `No ${label} have been reported yet.`}
-      </p>
-      {hasActiveFilters && (
-        <div>
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="btn btn-sm btn-outline-dark rounded-pill px-4"
-          >
-            Reset Filters
-          </button>
-        </div>
-      )}
-    </div>
-  );
 
   return (
-    <div className="bg-light min-vh-100 pb-5">
-      {/* --- Aesthetic Hero Section --- */}
-      <div
-        className="py-5 mb-4"
-        style={{ background: 'linear-gradient(135deg, #1a1a1a 0%, #343a40 100%)', color: 'white' }}
-      >
-        <div className="container text-center py-3">
-          <h1 className="display-4 fw-bold mb-3" style={{ letterSpacing: '-1.5px' }}>
-            Lost something? <span style={{ color: '#00d4ff' }}>We'll help.</span>
-          </h1>
-          <p className="lead opacity-75 mb-4">
-            The community-driven platform to reunite people with their belongings.
-          </p>
+    <div className="container-fluid px-lg-4 py-3" style={{ maxWidth: '1380px' }}>
+      <div className="row g-4 justify-content-center">
+        {/* LEFT RAIL (Facebook Sidebar) */}
+        <aside className="col-lg-3 d-none d-lg-block">
+          <div className="fb-sidebar-sticky pe-2">
+            {user && (
+              <Link to="/profile" className="fb-rail-link mb-1">
+                <UserAvatar user={user} size={34} fontSize="0.8rem" />
+                <span className="fw-semibold text-truncate">{user.name}</span>
+              </Link>
+            )}
 
-          <div className="row justify-content-center">
-            <div className="col-md-10 col-lg-9">
-              <div
-                className="input-group input-group-lg shadow-lg mb-3"
-                style={{ borderRadius: '15px', overflow: 'hidden' }}
-              >
-                <span className="input-group-text border-0 bg-white ps-4 text-dark">🔍</span>
-                <input
-                  type="text"
-                  className="form-control border-0 py-3 shadow-none"
-                  placeholder="Search by item name or description..."
-                  value={searchTerm}
-                  onChange={(e) => {
-                    setPage(1);
-                    setSearchTerm(e.target.value);
-                  }}
-                  style={{ fontSize: '1rem' }}
-                />
+            <button
+              type="button"
+              onClick={() => {
+                setDisplayMode('list');
+                setViewTab('all');
+                setPage(1);
+              }}
+              className={`fb-rail-link ${displayMode === 'list' && viewTab === 'all' ? 'active' : ''}`}
+            >
+              <Layers size={19} />
+              <span>All Feed</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDisplayMode('list');
+                setViewTab('lost');
+                setPage(1);
+              }}
+              className={`fb-rail-link ${displayMode === 'list' && viewTab === 'lost' ? 'active' : ''}`}
+            >
+              <AlertCircle size={19} className="text-danger" />
+              <span>Lost Items</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDisplayMode('list');
+                setViewTab('found');
+                setPage(1);
+              }}
+              className={`fb-rail-link ${displayMode === 'list' && viewTab === 'found' ? 'active' : ''}`}
+            >
+              <CheckCircle2 size={19} className="text-success" />
+              <span>Found Items</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDisplayMode(displayMode === 'map' ? 'list' : 'map')}
+              className={`fb-rail-link ${displayMode === 'map' ? 'active' : ''}`}
+            >
+              <MapIcon size={19} className="text-primary" />
+              <span>Campus Map</span>
+            </button>
+
+            <Link to="/marketplace" className="fb-rail-link">
+              <ShoppingBag size={19} style={{ color: '#0866ff' }} />
+              <span>Marketplace</span>
+            </Link>
+
+            <hr style={{ borderColor: 'var(--fb-border)' }} />
+
+            <div className="px-2 mb-2 small fw-bold" style={{ color: 'var(--fb-text-muted)' }}>
+              Shortcuts
+            </div>
+            <Link to="/post-lost" className="fb-rail-link">
+              <PlusCircle size={18} className="text-danger" />
+              <span>Report Lost Item</span>
+            </Link>
+            <Link to="/post-found" className="fb-rail-link">
+              <PlusCircle size={18} className="text-success" />
+              <span>Report Found Item</span>
+            </Link>
+            <Link to="/post-marketplace" className="fb-rail-link">
+              <PlusCircle size={18} className="text-primary" />
+              <span>Sell or Buy Item</span>
+            </Link>
+          </div>
+        </aside>
+
+        {/* CENTER FEED */}
+        <main className="col-12 col-md-10 col-lg-6">
+          {/* Facebook-style Composer Card */}
+          <div className="fb-card p-3 mb-3">
+            <div className="d-flex align-items-center gap-2 mb-3">
+              <UserAvatar user={user} size={40} />
+              <Link to="/post-lost" className="fb-composer-trigger">
+                Lost or found something on campus{user?.name ? `, ${user.name.split(' ')[0]}` : ''}?
+              </Link>
+            </div>
+            <div className="d-flex border-top pt-2 gap-1" style={{ borderColor: 'var(--fb-border)' }}>
+              <Link to="/post-lost" className="fb-post-action">
+                <AlertCircle size={18} className="text-danger" />
+                <span>Report Lost</span>
+              </Link>
+              <Link to="/post-found" className="fb-post-action">
+                <CheckCircle2 size={18} className="text-success" />
+                <span>Report Found</span>
+              </Link>
+              <Link to="/post-marketplace" className="fb-post-action">
+                <ShoppingBag size={18} className="text-primary" />
+                <span>Sell / Buy</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* Filter Pills & Map Toggle */}
+          <div className="fb-card p-2 px-3 mb-3">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div className="d-flex flex-wrap gap-1">
+                {[
+                  { key: 'all', label: 'All' },
+                  { key: 'lost', label: 'Lost' },
+                  { key: 'found', label: 'Found' },
+                  { key: 'not_recovered', label: 'Open' },
+                  { key: 'recovered', label: 'Resolved' },
+                ].map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => {
+                      setViewTab(t.key as ViewTab);
+                      setDisplayMode('list');
+                      setPage(1);
+                    }}
+                    className={`btn btn-sm rounded-pill px-3 fw-semibold ${
+                      viewTab === t.key && displayMode === 'list'
+                        ? 'btn-primary'
+                        : 'btn-light'
+                    }`}
+                    style={
+                      viewTab === t.key && displayMode === 'list'
+                        ? { backgroundColor: 'var(--fb-blue)', border: 'none' }
+                        : {}
+                    }
+                  >
+                    {t.label}
+                  </button>
+                ))}
               </div>
 
-              <div className="row g-2 justify-content-center align-items-center mb-3">
-                <div className="col-sm-4">
-                  <input
-                    type="text"
-                    className="form-control border-0 shadow-sm rounded-3"
-                    list="home-campus-locations"
-                    placeholder="Filter by location..."
-                    value={locationFilter}
-                    onChange={(e) => {
-                      setPage(1);
-                      setLocationFilter(e.target.value);
-                    }}
-                  />
-                  <datalist id="home-campus-locations">
-                    {CAMPUS_LOCATIONS.map((loc) => (
-                      <option key={loc} value={loc} />
-                    ))}
-                  </datalist>
+              <div className="d-flex align-items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowFilters((p) => !p)}
+                  className={`btn btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-1 ${
+                    showFilters || hasActiveFilters ? 'btn-dark' : 'btn-light'
+                  }`}
+                >
+                  <SlidersHorizontal size={14} />
+                  <span>Filters</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDisplayMode(displayMode === 'map' ? 'list' : 'map')}
+                  className={`btn btn-sm rounded-pill px-3 d-inline-flex align-items-center gap-1 ${
+                    displayMode === 'map' ? 'btn-primary' : 'btn-light'
+                  }`}
+                >
+                  <MapIcon size={14} />
+                  <span className="d-none d-sm-inline">{displayMode === 'map' ? 'Feed' : 'Map'}</span>
+                </button>
+              </div>
+            </div>
+
+            {showFilters && (
+              <div className="row g-2 mt-2 pt-2 border-top" style={{ borderColor: 'var(--fb-border)' }}>
+                <div className="col-sm-6">
+                  <div className="position-relative">
+                    <Search
+                      size={14}
+                      style={{
+                        position: 'absolute',
+                        left: 10,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: 'var(--fb-text-muted)',
+                      }}
+                    />
+                    <input
+                      type="text"
+                      className="form-control form-control-sm ps-4"
+                      placeholder="Keyword..."
+                      value={searchTerm}
+                      onChange={(e) => {
+                        setSearchTerm(e.target.value);
+                        setPage(1);
+                      }}
+                    />
+                  </div>
                 </div>
-                <div className="col-sm-4">
+                <div className="col-sm-3">
                   <select
-                    className="form-select border-0 shadow-sm rounded-3"
-                    value={sort}
+                    className="form-select form-select-sm"
+                    value={category}
                     onChange={(e) => {
+                      setCategory(e.target.value);
                       setPage(1);
-                      setSort(e.target.value as 'newest' | 'oldest');
                     }}
                   >
-                    <option value="newest">Sort: Newest & Urgent First</option>
-                    <option value="oldest">Sort: Oldest First</option>
+                    <option value="All">All Categories</option>
+                    {ITEM_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="col-sm-3">
                   <select
-                    className="form-select border-0 shadow-sm rounded-3"
-                    value={nearZone}
+                    className="form-select form-select-sm"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as 'newest' | 'oldest')}
+                  >
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                  </select>
+                </div>
+                <div className="col-sm-5">
+                  <select
+                    className="form-select form-select-sm"
+                    value={locationFilter}
                     onChange={(e) => {
+                      setLocationFilter(e.target.value);
                       setPage(1);
-                      setNearZone(e.target.value);
                     }}
                   >
-                    <option value="">Near Building (Any)</option>
+                    <option value="">Any location</option>
                     {CAMPUS_LOCATIONS.map((loc) => (
-                      <option key={loc} value={loc}>Near {loc}</option>
+                      <option key={loc} value={loc}>
+                        {loc}
+                      </option>
                     ))}
                   </select>
                 </div>
-                {nearZone && (
-                  <div className="col-sm-2">
-                    <select
-                      className="form-select border-0 shadow-sm rounded-3"
-                      value={radiusMeters}
-                      onChange={(e) => {
-                        setPage(1);
-                        setRadiusMeters(e.target.value);
-                      }}
-                    >
-                      <option value="200">200m</option>
-                      <option value="500">500m</option>
-                      <option value="1000">1km</option>
-                    </select>
-                  </div>
-                )}
-                {hasActiveFilters && (
-                  <div className="col-sm-auto">
-                    <button
-                      type="button"
-                      onClick={clearFilters}
-                      className="btn btn-outline-info rounded-pill px-3"
-                    >
-                      Clear Filters
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Quick Category Chips */}
-              <div className="d-flex flex-wrap justify-content-center gap-2">
-                {['All', ...ITEM_CATEGORIES].map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
+                <div className="col-sm-5">
+                  <select
+                    className="form-select form-select-sm"
+                    value={nearZone}
+                    onChange={(e) => {
+                      setNearZone(e.target.value);
                       setPage(1);
-                      setCategory(cat);
                     }}
-                    className={`btn btn-sm rounded-pill px-3 ${
-                      category === cat
-                        ? 'btn-info text-dark fw-bold'
-                        : 'btn-outline-light opacity-75'
-                    }`}
                   >
-                    {cat}
+                    <option value="">Near campus zone (off)</option>
+                    {Object.keys(CAMPUS_COORDS).map((z) => (
+                      <option key={z} value={z}>
+                        Near {z} ({radiusMeters}m)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="col-sm-2 d-grid">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-1"
+                    onClick={clearFilters}
+                  >
+                    <X size={13} /> Clear
                   </button>
-                ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
-        </div>
-      </div>
 
-      <div className="container">
-        {leaderboard.length > 0 && (
-          <div className="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
-            <div className="d-flex align-items-center justify-content-between flex-wrap gap-3">
-              <div className="fw-bold small text-uppercase text-muted">🏆 Campus Heroes</div>
-              <div className="d-flex flex-wrap gap-3">
-                {leaderboard.slice(0, 3).map((h) => (
-                  <div key={h.id} className="d-flex align-items-center gap-2 small">
-                    <span className="badge bg-warning text-dark rounded-pill">#{h.rank}</span>
-                    <UserAvatar user={h} size={24} fontSize="0.7rem" />
-                    <span className="fw-bold">{h.name}</span>
-                    <span className="text-muted">({h.resolvedCount} returned)</span>
+          {/* Map View OR Social Feed */}
+          {displayMode === 'map' ? (
+            <div className="fb-card p-3">
+              <CampusMap lostItems={lostItems} foundItems={foundItems} />
+            </div>
+          ) : loading ? (
+            <div className="d-flex flex-column gap-3">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="fb-card p-3 placeholder-glow">
+                  <div className="d-flex align-items-center gap-2 mb-3">
+                    <div className="placeholder rounded-circle" style={{ width: 40, height: 40 }} />
+                    <div className="w-50">
+                      <span className="placeholder col-6 d-block mb-1" />
+                      <span className="placeholder col-4 d-block" />
+                    </div>
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* --- Quick Action Floating Buttons --- */}
-        <div className="d-flex justify-content-center gap-3 mb-4">
-          <Link
-            to="/post-lost"
-            className="btn btn-danger btn-lg px-4 shadow py-3"
-            style={{ borderRadius: '12px', fontWeight: '600' }}
-          >
-            <i className="bi bi-megaphone me-2"></i> Report Lost Item
-          </Link>
-          <Link
-            to="/post-found"
-            className="btn btn-success btn-lg px-4 shadow py-3"
-            style={{ borderRadius: '12px', fontWeight: '600' }}
-          >
-            <i className="bi bi-box-seam me-2"></i> Report Found Item
-          </Link>
-        </div>
-
-        {/* --- View Filter Tabs & Map Toggle --- */}
-        <div className="d-flex justify-content-center flex-wrap gap-2 mb-5 align-items-center">
-          {[
-            { id: 'all', label: 'All' },
-            { id: 'lost', label: 'Lost' },
-            { id: 'found', label: 'Found' },
-            { id: 'recovered', label: 'Recovered' },
-            { id: 'not_recovered', label: 'Not Recovered' },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                setPage(1);
-                setViewTab(t.id as ViewTab);
-              }}
-              className={`btn rounded-pill px-4 fw-bold shadow-sm ${
-                viewTab === t.id ? 'btn-dark' : 'btn-white bg-white text-dark border'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setDisplayMode((m) => (m === 'list' ? 'map' : 'list'))}
-            className={`btn rounded-pill px-4 fw-bold shadow-sm ms-md-2 ${
-              displayMode === 'map' ? 'btn-info text-dark' : 'btn-outline-dark'
-            }`}
-          >
-            {displayMode === 'map' ? '📋 List View' : '🗺️ Campus Map'}
-          </button>
-        </div>
-
-        {displayMode === 'map' ? (
-          <CampusMap lostItems={lostItems} foundItems={foundItems} />
-        ) : (
-        <div className="row g-4">
-          {/* --- Lost Items Section --- */}
-          {showLostCol && (
-            <div className={showFoundCol ? 'col-lg-6' : 'col-12'}>
-              <div className="d-flex align-items-center mb-4 ps-2">
-                <div
-                  className="bg-danger rounded-circle me-3"
-                  style={{ width: '12px', height: '12px' }}
-                ></div>
-                <h3 className="h4 fw-bold m-0 text-dark">Recent Lost Items</h3>
-                <span className="badge ms-3 bg-danger-subtle text-danger rounded-pill px-3">
-                  {lostItems.length}
-                </span>
-              </div>
-
-              {loading ? (
-                renderSkeletonColumn()
-              ) : lostItems.length > 0 ? (
-                <div className="row row-cols-1 g-4">
-                  {lostItems.map((item) => renderItemCard(item, 'lost'))}
+                  <span className="placeholder col-9 d-block mb-2" />
+                  <div className="placeholder w-100 rounded-3" style={{ height: 220 }} />
                 </div>
-              ) : (
-                renderEmptyState('lost items')
+              ))}
+            </div>
+          ) : feedItems.length === 0 ? (
+            <div className="fb-card p-5 text-center">
+              <Filter size={32} className="mb-2" style={{ color: 'var(--fb-text-muted)' }} />
+              <h6 className="fw-bold mb-1">No posts match your filters</h6>
+              <p className="small mb-3" style={{ color: 'var(--fb-text-muted)' }}>
+                Try clearing filters or be the first to post a report.
+              </p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary rounded-pill px-4"
+                  onClick={clearFilters}
+                >
+                  Reset Filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="d-flex flex-column gap-3">
+              {feedItems.map((item) => {
+                const isLost = item._type === 'lost';
+                const img = item.imageUrls?.[0] || item.imageUrl;
+                const isResolved = item.status === 'resolved';
+
+                return (
+                  <article key={`${item._type}-${item.id}`} className="fb-card overflow-hidden">
+                    {/* Post Header */}
+                    <div className="p-3 pb-2 d-flex align-items-start justify-content-between gap-2">
+                      <div className="d-flex align-items-center gap-2">
+                        <UserAvatar user={item.createdBy} size={40} />
+                        <div>
+                          <div className="d-flex align-items-center flex-wrap gap-1">
+                            <span className="fw-semibold" style={{ fontSize: '0.94rem' }}>
+                              {item.createdBy?.name || 'Campus Member'}
+                            </span>
+                            <span className="small" style={{ color: 'var(--fb-text-muted)' }}>
+                              {isLost ? 'reported a lost item' : 'reported a found item'}
+                            </span>
+                          </div>
+                          <div
+                            className="d-flex align-items-center gap-1"
+                            style={{ fontSize: '0.78rem', color: 'var(--fb-text-muted)' }}
+                          >
+                            <MapPin size={12} />
+                            <span>{item.location || 'Campus'}</span>
+                            <span>•</span>
+                            <span>{timeAgo(item.createdAt)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`badge rounded-pill ${
+                          isResolved
+                            ? 'bg-secondary-subtle text-secondary'
+                            : isLost
+                              ? 'bg-danger-subtle text-danger'
+                              : 'bg-success-subtle text-success'
+                        }`}
+                        style={{ fontSize: '0.72rem' }}
+                      >
+                        {isResolved ? 'Resolved' : isLost ? 'Lost' : 'Found'}
+                      </span>
+                    </div>
+
+                    {/* Post Body */}
+                    <div className="px-3 pb-2">
+                      <Link
+                        to={`/${item._type}/${item.id}`}
+                        className="text-decoration-none fw-bold d-block mb-1"
+                        style={{ color: 'var(--fb-text)', fontSize: '1.02rem' }}
+                      >
+                        {item.title}
+                      </Link>
+                      {item.description && (
+                        <p
+                          className="mb-2"
+                          style={{
+                            fontSize: '0.92rem',
+                            color: 'var(--fb-text)',
+                            display: '-webkit-box',
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {item.description}
+                        </p>
+                      )}
+                      {item.category && (
+                        <span
+                          className="badge rounded-pill fw-normal"
+                          style={{
+                            backgroundColor: 'var(--fb-surface-alt)',
+                            color: 'var(--fb-text-muted)',
+                            fontSize: '0.74rem',
+                          }}
+                        >
+                          {item.category}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Edge-to-edge Instagram/Facebook Media */}
+                    {img && (
+                      <Link to={`/${item._type}/${item.id}`} className="d-block bg-black">
+                        <img
+                          src={`http://localhost:3000/uploads/${img.replace(/^\/?uploads\//, '')}`}
+                          alt={item.title}
+                          className="w-100"
+                          style={{ maxHeight: '430px', objectFit: 'cover' }}
+                        />
+                      </Link>
+                    )}
+
+                    {/* Action Bar */}
+                    <div
+                      className="px-2 py-1 d-flex align-items-center border-top"
+                      style={{ borderColor: 'var(--fb-border)' }}
+                    >
+                      <Link to={`/${item._type}/${item.id}`} className="fb-post-action">
+                        <MessageSquare size={17} />
+                        <span>Comment &amp; Details</span>
+                      </Link>
+                      <Link to={`/${item._type}/${item.id}`} className="fb-post-action">
+                        <Flame size={17} />
+                        <span>{isLost ? 'I Found This' : 'Claim Item'}</span>
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+
+              {maxLastPage > 1 && (
+                <div className="d-flex justify-content-center align-items-center gap-2 py-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-light rounded-pill px-3"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="small" style={{ color: 'var(--fb-text-muted)' }}>
+                    Page {page} of {maxLastPage}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-light rounded-pill px-3"
+                    disabled={page >= maxLastPage}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
               )}
             </div>
           )}
+        </main>
 
-          {/* --- Found Items Section --- */}
-          {showFoundCol && (
-            <div className={showLostCol ? 'col-lg-6' : 'col-12'}>
-              <div className="d-flex align-items-center mb-4 ps-2">
-                <div
-                  className="bg-success rounded-circle me-3"
-                  style={{ width: '12px', height: '12px' }}
-                ></div>
-                <h3 className="h4 fw-bold m-0 text-dark">Recent Found Items</h3>
-                <span className="badge ms-3 bg-success-subtle text-success rounded-pill px-3">
-                  {foundItems.length}
+        {/* RIGHT RAIL (Leaderboard + Marketplace Picks) */}
+        <aside className="col-lg-3 d-none d-lg-block">
+          <div className="fb-sidebar-sticky ps-2 d-flex flex-column gap-3">
+            {/* Marketplace Picks */}
+            <div className="fb-card p-3">
+              <div className="d-flex justify-content-between align-items-center mb-2">
+                <span className="fw-bold small" style={{ color: 'var(--fb-text-muted)' }}>
+                  Campus Marketplace
                 </span>
+                <Link to="/marketplace" className="small text-decoration-none fw-semibold">
+                  See all
+                </Link>
               </div>
-
-              {loading ? (
-                renderSkeletonColumn()
-              ) : foundItems.length > 0 ? (
-                <div className="row row-cols-1 g-4">
-                  {foundItems.map((item) => renderItemCard(item, 'found'))}
+              {marketPicks.length === 0 ? (
+                <div className="small" style={{ color: 'var(--fb-text-muted)' }}>
+                  No active listings yet.
                 </div>
               ) : (
-                renderEmptyState('found items')
+                <div className="d-flex flex-column gap-2">
+                  {marketPicks.map((m) => (
+                    <Link
+                      key={m.id}
+                      to={`/marketplace/${m.id}`}
+                      className="fb-rail-link p-1"
+                    >
+                      <div
+                        className="rounded-3 overflow-hidden flex-shrink-0 d-flex align-items-center justify-content-center"
+                        style={{
+                          width: 48,
+                          height: 48,
+                          backgroundColor: 'var(--fb-surface-alt)',
+                        }}
+                      >
+                        {m.imageUrl ? (
+                          <img
+                            src={`http://localhost:3000${m.imageUrl}`}
+                            alt={m.title}
+                            className="w-100 h-100 object-fit-cover"
+                          />
+                        ) : (
+                          <ShoppingBag size={18} style={{ color: 'var(--fb-text-muted)' }} />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="small fw-semibold text-truncate">{m.title}</div>
+                        <div className="small fw-bold" style={{ color: 'var(--fb-blue)' }}>
+                          {m.price !== null && m.price !== undefined
+                            ? `PKR ${m.price.toLocaleString()}`
+                            : m.listingType === 'buy'
+                              ? 'Want to Buy'
+                              : 'Free'}
+                        </div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
               )}
             </div>
-          )}
-        </div>
-        )}
 
-        {/* --- Pagination --- */}
-        {maxLastPage > 1 && (
-          <div className="d-flex justify-content-center align-items-center gap-3 mt-5">
-            <button
-              className="btn btn-outline-dark rounded-pill px-4"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              ← Previous
-            </button>
-            <span className="small fw-bold text-muted">
-              Page {page} of {maxLastPage}
-            </span>
-            <button
-              className="btn btn-outline-dark rounded-pill px-4"
-              disabled={page >= maxLastPage}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next →
-            </button>
+            {/* Top Campus Helpers */}
+            {leaderboard.length > 0 && (
+              <div className="fb-card p-3">
+                <div className="d-flex align-items-center gap-2 mb-2">
+                  <Award size={16} className="text-warning" />
+                  <span className="fw-bold small" style={{ color: 'var(--fb-text-muted)' }}>
+                    Top Campus Helpers
+                  </span>
+                </div>
+                <div className="d-flex flex-column gap-2">
+                  {leaderboard.slice(0, 5).map((entry: any, idx: number) => (
+                    <div
+                      key={entry.userId || idx}
+                      className="d-flex align-items-center justify-content-between py-1"
+                    >
+                      <div className="d-flex align-items-center gap-2 min-w-0">
+                        <span className="small fw-bold" style={{ color: 'var(--fb-text-muted)', width: 16 }}>
+                          {idx + 1}
+                        </span>
+                        <UserAvatar
+                          user={{ name: entry.name, avatarUrl: entry.avatarUrl }}
+                          size={28}
+                          fontSize="0.7rem"
+                        />
+                        <span className="small fw-medium text-truncate">{entry.name}</span>
+                      </div>
+                      <span className="badge bg-success-subtle text-success rounded-pill">
+                        {entry.resolvedCount}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        )}
+        </aside>
       </div>
     </div>
   );

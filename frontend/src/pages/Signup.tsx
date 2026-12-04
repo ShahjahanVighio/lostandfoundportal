@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import API from '../api/axios';
-import { useNavigate, Link } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
 
 const Signup = () => {
@@ -11,6 +11,7 @@ const Signup = () => {
     password: '',
   });
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -25,6 +26,7 @@ const Signup = () => {
       return;
     }
 
+    setSubmitting(true);
     try {
       await API.post('/auth/signup', {
         ...formData,
@@ -37,88 +39,90 @@ const Signup = () => {
       const finalMsg = Array.isArray(serverMsg)
         ? serverMsg[0]
         : typeof serverMsg === 'string'
-        ? serverMsg
-        : 'Signup failed. Please try again.';
+          ? serverMsg
+          : 'Signup failed. Please try again.';
       setError(finalMsg);
       showToast(finalMsg, 'danger');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-vh-100 d-flex align-items-center justify-content-center py-5" 
-         style={{ background: 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)' }}>
-      
-      <div className="col-md-5 col-sm-10">
-        <div className="card border-0 shadow-lg p-3" style={{ borderRadius: '25px', backdropFilter: 'blur(10px)', backgroundColor: 'rgba(255, 255, 255, 0.92)' }}>
-          <div className="card-body">
-            <div className="text-center mb-4">
-              <h2 className="fw-bold text-dark mb-1">Create Account</h2>
-              <p className="text-muted small">Join our community and help find lost items</p>
+    <div
+      className="min-vh-100 d-flex align-items-center justify-content-center py-5"
+      style={{ backgroundColor: 'var(--fb-bg)' }}
+    >
+      <div className="container" style={{ maxWidth: '460px' }}>
+        <div className="text-center mb-4">
+          <Link to="/" className="d-inline-flex align-items-center gap-2 text-decoration-none">
+            <img src="/logo.svg" alt="SpotMyStuff" width={40} height={40} className="rounded-circle" />
+            <span className="fw-bold fs-2" style={{ color: 'var(--fb-blue)', letterSpacing: '-0.8px' }}>
+              SpotMyStuff
+            </span>
+          </Link>
+        </div>
+
+        <div className="fb-card p-4">
+          <h4 className="fw-bold mb-1">Create a new account</h4>
+          <p className="small mb-3" style={{ color: 'var(--fb-text-muted)' }}>
+            Use your official university email (@shu.edu.pk) to join.
+          </p>
+
+          {error && (
+            <div className="alert alert-danger border-0 small text-center mb-3 py-2">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit}>
+            <div className="mb-3">
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Full name"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                required
+              />
             </div>
 
-            {error && (
-              <div className="alert alert-danger border-0 small text-center mb-4" 
-                   style={{ borderRadius: '12px', backgroundColor: '#ffe5e5', color: '#d9534f' }}>
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit}>
-              <div className="form-floating mb-3">
-                <input
-                  type="text"
-                  className="form-control border-0 bg-light"
-                  id="floatName"
-                  placeholder="Full Name"
-                  style={{ borderRadius: '12px' }}
-                  onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  required
-                />
-                <label htmlFor="floatName" className="text-muted">Full Name</label>
-              </div>
-
-              <div className="form-floating mb-1">
-                <input
-                  type="email"
-                  className="form-control border-0 bg-light"
-                  id="floatEmail"
-                  placeholder="student@shu.edu.pk"
-                  style={{ borderRadius: '12px' }}
-                  onChange={(e) => setFormData({...formData, email: e.target.value})}
-                  required
-                />
-                <label htmlFor="floatEmail" className="text-muted">University Email (xyz@shu.edu.pk)</label>
-              </div>
-              <div className="small text-muted mb-3 ms-2">
-                Only <strong>@shu.edu.pk</strong> email addresses are allowed.
-              </div>
-
-              <div className="form-floating mb-4">
-                <input
-                  type="password"
-                  className="form-control border-0 bg-light"
-                  id="floatPass"
-                  placeholder="Password"
-                  style={{ borderRadius: '12px' }}
-                  onChange={(e) => setFormData({...formData, password: e.target.value})}
-                  required
-                />
-                <label htmlFor="floatPass" className="text-muted">Password</label>
-              </div>
-
-              <button type="submit" 
-                      className="btn btn-primary btn-lg w-100 mb-3 shadow-sm border-0"
-                      style={{ borderRadius: '12px', padding: '12px', fontWeight: '600', backgroundColor: '#000000' }}>
-                Register Now
-              </button>
-            </form>
-
-            <div className="text-center mt-3">
-              <p className="text-muted small">
-                Already have an account? 
-                <Link to="/login" className="text-primary fw-bold text-decoration-none ms-1">Login here</Link>
-              </p>
+            <div className="mb-3">
+              <input
+                type="email"
+                className="form-control"
+                placeholder="name@shu.edu.pk"
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                required
+              />
             </div>
+
+            <div className="mb-3">
+              <input
+                type="password"
+                className="form-control"
+                placeholder="New password"
+                value={formData.password}
+                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-success w-100 fw-bold py-2 mb-3"
+              style={{ backgroundColor: '#42b72a', border: 'none' }}
+              disabled={submitting}
+            >
+              {submitting ? 'Creating account...' : 'Sign Up'}
+            </button>
+          </form>
+
+          <div className="text-center small">
+            <Link to="/login" className="text-decoration-none fw-semibold">
+              Already have an account? Log in
+            </Link>
           </div>
         </div>
       </div>
