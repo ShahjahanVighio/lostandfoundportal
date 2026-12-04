@@ -8,13 +8,17 @@ interface CampusMapProps {
 }
 
 const BUILDING_POSITIONS: Record<string, { x: number; y: number }> = {
-  'Main Gate': { x: 110, y: 310 },
-  Parking: { x: 230, y: 315 },
-  'Admin Block': { x: 260, y: 205 },
-  Library: { x: 400, y: 155 },
-  Cafeteria: { x: 525, y: 225 },
-  'CS Block': { x: 645, y: 120 },
-  Hostel: { x: 745, y: 260 },
+  'Main Gate': { x: 95, y: 335 },
+  Parking: { x: 245, y: 335 },
+  'Admin Block': { x: 170, y: 220 },
+  FBS: { x: 130, y: 105 },
+  Library: { x: 350, y: 175 },
+  'Sports Complex': { x: 380, y: 65 },
+  Cafeteria: { x: 520, y: 235 },
+  Masjid: { x: 430, y: 330 },
+  'CS Block': { x: 615, y: 100 },
+  Ground: { x: 755, y: 175 },
+  Hostel: { x: 725, y: 315 },
 };
 
 const CampusMap = ({ lostItems, foundItems }: CampusMapProps) => {
@@ -48,11 +52,13 @@ const CampusMap = ({ lostItems, foundItems }: CampusMapProps) => {
             </div>
           </div>
 
-          <svg viewBox="0 0 850 390" className="w-100 rounded-3 border" style={{ background: '#eef4f8' }}>
+          <svg viewBox="0 0 860 400" className="w-100 rounded-3 border" style={{ background: '#eef4f8' }}>
             {/* Campus pathways */}
-            <path d="M 110 310 L 260 205 L 400 155 L 645 120" stroke="#cbd5e1" strokeWidth="10" fill="none" strokeLinecap="round" />
-            <path d="M 230 315 L 260 205 L 525 225 L 745 260" stroke="#cbd5e1" strokeWidth="10" fill="none" strokeLinecap="round" />
-            <path d="M 400 155 L 525 225" stroke="#cbd5e1" strokeWidth="8" fill="none" />
+            <path d="M 95 335 L 170 220 L 350 175 L 615 100 L 755 175" stroke="#cbd5e1" strokeWidth="10" fill="none" strokeLinecap="round" />
+            <path d="M 245 335 L 170 220 L 130 105" stroke="#cbd5e1" strokeWidth="8" fill="none" strokeLinecap="round" />
+            <path d="M 350 175 L 380 65" stroke="#cbd5e1" strokeWidth="8" fill="none" strokeLinecap="round" />
+            <path d="M 350 175 L 520 235 L 725 315 L 755 175" stroke="#cbd5e1" strokeWidth="10" fill="none" strokeLinecap="round" />
+            <path d="M 520 235 L 430 330 L 245 335" stroke="#cbd5e1" strokeWidth="8" fill="none" strokeLinecap="round" />
 
             {Object.entries(BUILDING_POSITIONS).map(([zone, pos]) => {
               const { lost, found } = getItemsForZone(zone);
